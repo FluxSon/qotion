@@ -8,6 +8,7 @@ import { admin, jwt, multiSession, twoFactor } from "better-auth/plugins";
 import { count } from "drizzle-orm";
 import { MAX_DEVICE_ACCOUNTS, UserId } from "@tn/core/contracts";
 import type { Db } from "../../db/client.ts";
+import { AppError } from "../../errors.ts";
 import type { SignupMode } from "../../env.ts";
 import { isLocalAppUrl } from "../../env-exposure.ts";
 import * as identityTables from "../../modules/identity/tables.ts";
@@ -15,7 +16,7 @@ import { createAdminUserOps, extractUserIdFromSignup } from "./auth-admin.ts";
 import { createEmailAuthOps } from "./auth-email.ts";
 import { callBa, headersForSessionToken, type BaCallContext } from "./auth-helpers.ts";
 import { createPasskeyOps } from "./auth-passkey.ts";
-import { makeRegistrationOps, resolveEffectiveSignupMode } from "./auth-settings.ts";
+import { makeBootstrapMutex, makeRegistrationOps, resolveEffectiveSignupMode } from "./auth-settings.ts";
 import { createTwoFactorOps } from "./auth-two-factor.ts";
 import { SESSION_EXPIRES_IN_SECONDS, cookieConfig, deviceCookieHeader, sessionCookieName, useSecureCookieAttributes } from "./cookies.ts";
 import { buildOAuthMetadataFetcher, createOAuthOps, dcrBeforeHook, type OAuthBackend } from "./oauth.ts";
@@ -45,6 +46,7 @@ interface HookState {
   userCreated: ((u: AuthUser) => Promise<void>)[];
   sessionRevoked: ((e: { userId: UserId; sessionId: string }) => Promise<void>)[];
   adminBypass: AsyncLocalStorage<boolean>;
+  withBootstrapLock: <T>(fn: () => Promise<T>) => Promise<T>;
 }
 
 async function hasAnyUserRow(db: Pick<Db, "orm">): Promise<boolean> {
@@ -56,18 +58,19 @@ function buildHooks(opts: CreateAuthOptions, state: HookState) {
   return {
     user: {
       create: {
-        before: async (user: { email: string; emailVerified?: boolean; role?: string | null }, ctx?: { path?: string } | null) => {
-          if (!(await hasAnyUserRow(opts.db))) return { data: { ...user, role: "admin" } };
-          if (state.adminBypass.getStore() === true) return { data: user };
-          const mode = await resolveEffectiveSignupMode(opts.db, opts.signupMode);
-          const allowed = await signupDecision(mode, user.email, {
-            verified: user.emailVerified === true,
-            gate: state.gate,
-            allowUnverified: ctx?.path === "/sign-up/email",
-          });
-          if (!allowed) throw new APIError("FORBIDDEN", { code: "SIGNUP_CLOSED", message: "Sign-up is closed" });
-          return { data: user };
-        },
+        before: async (user: { email: string; emailVerified?: boolean; role?: string | null }, ctx?: { path?: string } | null) =>
+          state.withBootstrapLock(async () => {
+            if (!(await hasAnyUserRow(opts.db))) return { data: { ...user, role: "admin" } };
+            if (state.adminBypass.getStore() === true) return { data: user };
+            const mode = await resolveEffectiveSignupMode(opts.db, opts.signupMode);
+            const allowed = await signupDecision(mode, user.email, {
+              verified: user.emailVerified === true,
+              gate: state.gate,
+              allowUnverified: ctx?.path === "/sign-up/email",
+            });
+            if (!allowed) throw new APIError("FORBIDDEN", { code: "SIGNUP_CLOSED", message: "Sign-up is closed" });
+            return { data: user };
+          }),
         after: async (user: RawBaUser) => {
           const u = toAuthUser(user);
           for (const fn of state.userCreated) await fn(u);
@@ -113,7 +116,6 @@ function buildMcpPlugin(appUrl: string, resolveClaim: () => ConsentResolver) {
 function makeBaseAuthConfig(opts: CreateAuthOptions, state: HookState) {
   const baseUrl = opts.betterAuthUrl ?? opts.appUrl;
   const trustedOrigins = [...new Set(opts.trustedOrigins ?? [new URL(opts.appUrl).origin, new URL(baseUrl).origin])];
-  const enableRateLimit = opts.enableRateLimit ?? (opts.isProduction || !opts.testAuth);
   return {
     appName: "Qotion",
     baseURL: baseUrl,
@@ -123,7 +125,8 @@ function makeBaseAuthConfig(opts: CreateAuthOptions, state: HookState) {
     emailAndPassword: { enabled: true, minPasswordLength: 12, autoSignIn: true },
     account: { accountLinking: { enabled: false } },
     session: { cookieCache: { enabled: false }, expiresIn: SESSION_EXPIRES_IN_SECONDS },
-    rateLimit: { enabled: enableRateLimit, window: 60, max: 20 },
+    // Fastify's rateLimitPlugin enforces per-IP limits with trustProxy; BA sees no client IP in-process.
+    rateLimit: { enabled: false },
     socialProviders: opts.google ? { google: opts.google } : {},
     trustedOrigins,
     advanced: { database: { generateId: () => opts.newId() }, ...cookieConfig(opts.isProduction, baseUrl) },
@@ -240,10 +243,11 @@ function makeOAuthBackend(ba: ReturnType<typeof makeOAuthBa>): OAuthBackend {
 function makeHeadersForSession(backend: SessionBackend, cookieName: string) {
   return async (headers: Headers, sessionId: string): Promise<Headers> => {
     const row = await backend.findSession(sessionId);
-    if (!row) return headers;
+    if (!row) throw new AppError("ACCOUNT_NOT_SIGNED_IN");
     const targetName = `${cookieName}_multi-${row.token.toLowerCase()}`;
     const match = (headers.get("cookie") ?? "").split(";").map((p) => p.trim()).find((p) => p.startsWith(`${targetName}=`));
-    return match ? headersForSessionToken(headers, cookieName, match.slice(targetName.length + 1)) : headers;
+    if (!match) throw new AppError("ACCOUNT_NOT_SIGNED_IN");
+    return headersForSessionToken(headers, cookieName, match.slice(targetName.length + 1));
   };
 }
 
@@ -274,7 +278,9 @@ function makeOps(opts: CreateAuthOptions, state: HookState, callCtx: BaCallConte
 
 export function createAuth(opts: CreateAuthOptions): Auth {
   const baseUrl = opts.betterAuthUrl ?? opts.appUrl;
-  const state: HookState = { gate: null, userCreated: [], sessionRevoked: [], adminBypass: new AsyncLocalStorage() };
+  const state: HookState = {
+    gate: null, userCreated: [], sessionRevoked: [], adminBypass: new AsyncLocalStorage(), withBootstrapLock: makeBootstrapMutex(),
+  };
   const prefixes = opts.testAuth ? (opts.extraPlugins ?? []).map((p) => `/api/auth/${p.id}/`) : [];
   const oauthEnabled = opts.oauth?.enabled === true && (opts.isProduction || isMcpResourceSupported(opts.appUrl));
   let oauthOps: (AuthOAuth & { resolveConsentClaim: ConsentResolver }) | undefined;

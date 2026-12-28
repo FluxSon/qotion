@@ -192,6 +192,28 @@ describe("Better Auth: bootstrap, signup lockdown, 2FA, passkeys, admin RBAC, MC
     expect(memberSignIn.statusCode).toBe(200);
     const memberPin = { index: memberSignIn.json().accountIndex as number, userId: memberId };
 
+    // Member creates a page in their personal workspace and a PAT
+    const memberWs = await req(ctx, { method: "GET", url: "/api/v1/workspaces", jar: memberJar, pin: memberPin });
+    expect(memberWs.statusCode).toBe(200);
+    const memberWsId = memberWs.json().workspaces[0].id as string;
+    const memberPage = await req(ctx, {
+      method: "POST",
+      url: `/api/v1/workspaces/${memberWsId}/pages`,
+      jar: memberJar,
+      pin: memberPin,
+      payload: { title: "Member page" },
+    });
+    expect(memberPage.statusCode).toBe(201);
+    const patRes = await req(ctx, {
+      method: "POST",
+      url: `/api/v1/workspaces/${memberWsId}/api-tokens`,
+      jar: memberJar,
+      pin: memberPin,
+      payload: { name: "test-pat", scope: "read_write" },
+    });
+    expect(patRes.statusCode).toBe(201);
+    const patToken = patRes.json().token as string;
+
     const denied = await req(ctx, { method: "GET", url: "/api/v1/admin/users", jar: memberJar, pin: memberPin });
     expect(denied.statusCode).toBe(403);
 
@@ -278,6 +300,20 @@ describe("Better Auth: bootstrap, signup lockdown, 2FA, passkeys, admin RBAC, MC
     expect(banned.statusCode).toBe(200);
     const memberAfterBan = await req(ctx, { method: "GET", url: "/api/v1/me", jar: memberJar, pin: memberPin });
     expect(memberAfterBan.statusCode).toBe(401);
+
+    // Banned user's PAT is immediately rejected on /mcp
+    const mcpBanned = await ctx.app.inject({
+      method: "POST",
+      url: "/mcp",
+      headers: {
+        origin: ctx.origin,
+        host: ctx.host,
+        authorization: `Bearer ${patToken}`,
+        "content-type": "application/json",
+      },
+      payload: { jsonrpc: "2.0", id: 1, method: "tools/list" },
+    });
+    expect(mcpBanned.statusCode).toBe(401);
 
     // Unban and delete member cleanly
     const unbanned = await req(ctx, {

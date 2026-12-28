@@ -1,7 +1,7 @@
 import { MIN_PASSWORD_LENGTH, type SessionInfo } from "@tn/core/contracts";
-import { useCallback, useEffect, useState, type FormEvent, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactElement } from "react";
 import { toastStore } from "../../../common/ui/index.ts";
-import { useAccountStore } from "../../account/index.ts";
+import { accountActions, useAccountStore } from "../../account/index.ts";
 import { SettingsGroup } from "../SettingRow.tsx";
 import { securityApi, type Pin } from "./api.ts";
 import { PasskeysSection } from "./PasskeysSection.tsx";
@@ -41,6 +41,7 @@ function PasswordSection({ pin }: { pin: Pin }): ReactElement {
           <input
             className="settings-input"
             type="password"
+            aria-label="Current password"
             placeholder="Current password"
             value={currentPassword}
             onChange={(e) => setCurrentPassword(e.target.value)}
@@ -48,6 +49,7 @@ function PasswordSection({ pin }: { pin: Pin }): ReactElement {
           <input
             className="settings-input"
             type="password"
+            aria-label="New password"
             placeholder={`New password (${MIN_PASSWORD_LENGTH}+ chars)`}
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
@@ -128,16 +130,25 @@ function SessionsSection({ pin }: { pin: Pin }): ReactElement {
 export function SecurityTab(): ReactElement {
   const current = useAccountStore((s) => s.current);
   const [twoFactorOverride, setTwoFactorOverride] = useState<boolean | null>(null);
+  const account = current?.index;
+  const userId = current?.user.userId;
+  const pin = useMemo<Pin | null>(() => (account !== undefined && userId !== undefined ? { account, userId } : null), [account, userId]);
 
-  if (current === null) return <p className="security__hint">Sign in to manage security settings.</p>;
-  const pin: Pin = { account: current.index, userId: current.user.userId };
+  if (current === null || pin === null) return <p className="security__hint">Sign in to manage security settings.</p>;
   const twoFactorEnabled = twoFactorOverride ?? current.user.twoFactorEnabled === true;
 
   return (
     <div className="security">
       <PasswordSection pin={pin} />
       <PasskeysSection pin={pin} />
-      <TwoFactorSection pin={pin} enabled={twoFactorEnabled} onChanged={setTwoFactorOverride} />
+      <TwoFactorSection
+        pin={pin}
+        enabled={twoFactorEnabled}
+        onChanged={(next) => {
+          setTwoFactorOverride(next);
+          void accountActions.boot();
+        }}
+      />
       <SessionsSection pin={pin} />
     </div>
   );

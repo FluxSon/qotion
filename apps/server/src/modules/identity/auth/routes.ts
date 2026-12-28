@@ -146,6 +146,7 @@ function verifyTwoFactorRoute(app: FastifyInstance, auth: Auth): void {
       }),
     },
     async (req, reply) => {
+      if (await deviceIsFull(auth, req)) throw new AppError("ACCOUNT_LIMIT");
       const res = await auth.verifyTwoFactorLogin(toWebHeaders(req.headers), req.body);
       return finalizeSignIn({ auth, req, reply, user: res.user, setCookie: res.setCookie, created: false });
     },

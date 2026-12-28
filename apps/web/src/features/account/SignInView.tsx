@@ -53,7 +53,7 @@ function useSignInActions(nextParam: string | null): SignInActions {
   };
 }
 
-/** Sign-in page: Google is the only product login; the test form is dev-only. */
+/** Sign-in page: email/password, passkeys, optional Google OAuth, and dev-only test sign-in. */
 export function SignInView(): ReactElement {
   const location = useLocation();
   const meta = useAccountStore((s) => s.meta);

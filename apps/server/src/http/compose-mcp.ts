@@ -112,8 +112,8 @@ export function composeMcp(input: McpComposeInput): () => Promise<void> {
   workspaceHooks.onAccessChanged((event) => apiTokenAuth.onAccessChanged(event));
 
   const port: McpAuthPort = {
-    verifyAccessToken: oauth.verifyAccessToken,
-    verifyApiToken: apiTokenAuth.verify,
+    verifyAccessToken: async (token) => { const c = await oauth.verifyAccessToken(token); return c && !(await auth.isUserBanned(c.userId)) ? c : null; },
+    verifyApiToken: async (token) => { const p = await apiTokenAuth.verify(token); return p && !(await auth.isUserBanned(p.userId)) ? p : null; },
     grantedWorkspaces: grantAuth.grantedWorkspaces,
     memberSince: grantAuth.memberSince,
     locate: (id) => locate(db.orm, id),

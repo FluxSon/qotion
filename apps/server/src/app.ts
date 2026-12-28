@@ -19,7 +19,8 @@ import { ctxPlugin } from "./http/ctx.ts";
 import { rateLimitPlugin, type RateLimitPluginOptions } from "./http/rate-limit.ts";
 import { inlineScriptHashes, securityPlugin, type SecurityOptions } from "./http/security.ts";
 import { readIndexHtml, webPlugin, type WebOptions } from "./http/web.ts";
-import { prepareUserDeletion } from "./http/user-delete-cleanup.ts";
+import { prepareUserDeletion, revokeUserMcpCredentials } from "./http/user-delete-cleanup.ts";
+import { createBlobStore } from "./infra/blob/index.ts";
 import { newId, systemClock } from "./ids.ts";
 import { createProfileService, getUsersByIds, identityRoutes } from "./modules/identity/index.ts";
 import {
@@ -122,7 +123,7 @@ function composeInvitations(
   const inbox = createInvitationInbox({ db, write, identity, newId, now });
   const manage = createManageService({ orm: db.orm, write, newId, access, hooks });
   const hasPendingInvite = hasPendingInviteForEmail(db, now);
-  if (env.signupMode.kind === "invite-only") ports.auth.setSignupGate(hasPendingInvite);
+  ports.auth.setSignupGate(hasPendingInvite);
   const register = async (): Promise<void> => {
     await ports.jobs.register({
       name: "send-invite-email",
@@ -172,7 +173,8 @@ async function registerHttp(
   });
   await app.register(identityRoutes({
     auth: ports.auth, profile: createProfileService({ db }),
-    beforeDeleteUser: (userId) => prepareUserDeletion(db, userId),
+    beforeDeleteUser: (userId) => prepareUserDeletion(db, createBlobStore(env), userId),
+    onUserBanned: (userId) => revokeUserMcpCredentials(db, userId),
   }));
   await app.register(workspacesRoutes({ service, access }));
   await app.register(prefsRoutes, { service: prefs });

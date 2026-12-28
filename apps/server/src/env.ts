@@ -171,7 +171,7 @@ function resolveAuthConfig(
   return {
     betterAuthSecret: resolveSecret({ key: "BETTER_AUTH_SECRET", raw: s.BETTER_AUTH_SECRET, nodeEnv: base.nodeEnv, errors }),
     betterAuthUrl: base.betterAuthUrl,
-    trustedOrigins: resolveTrustedOrigins({ appUrl: base.appUrl, betterAuthUrl: base.betterAuthUrl, raw: s.TRUSTED_ORIGINS, errors }),
+    trustedOrigins: resolveTrustedOrigins({ appUrl: base.appUrl, betterAuthUrl: base.betterAuthUrl, raw: s.TRUSTED_ORIGINS, nodeEnv: base.nodeEnv, errors }),
     allowPublicSignup: s.ALLOW_PUBLIC_SIGNUP === "1" || s.ALLOW_PUBLIC_SIGNUP === "true",
     inviteSecret: resolveSecret({ key: "INVITE_SECRET", raw: s.INVITE_SECRET, nodeEnv: base.nodeEnv, errors }),
     google: resolveGoogle(s, errors),

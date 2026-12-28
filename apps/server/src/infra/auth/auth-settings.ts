@@ -20,6 +20,23 @@ export async function resolveEffectiveSignupMode(db: Pick<Db, "orm">, fallback: 
   return fallback;
 }
 
+export function makeBootstrapMutex() {
+  let queue: Promise<void> = Promise.resolve();
+  return async function withBootstrapLock<T>(fn: () => Promise<T>): Promise<T> {
+    const prev = queue;
+    let release: () => void = () => undefined;
+    queue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  };
+}
+
 export function makeRegistrationOps(db: Pick<Db, "orm">, envDefault: boolean) {
   return {
     getAllowPublicSignup: async () => (await readRegistrationOverride(db)) ?? envDefault,

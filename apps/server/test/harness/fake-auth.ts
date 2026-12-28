@@ -205,6 +205,9 @@ export function createFakeAuth(): FakeAuth {
     async adminDeleteUser() {
       throw new AppError("NOT_FOUND");
     },
+    async isUserBanned() {
+      return false;
+    },
     async getAllowPublicSignup() {
       return false;
     },

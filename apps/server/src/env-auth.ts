@@ -40,6 +40,7 @@ export function resolveTrustedOrigins(opts: {
   appUrl: string;
   betterAuthUrl: string;
   raw: string | undefined;
+  nodeEnv?: NodeEnv;
   errors: Set<string>;
 }): string[] {
   const out = new Set<string>([new URL(opts.appUrl).origin, new URL(opts.betterAuthUrl).origin]);
@@ -50,6 +51,11 @@ export function resolveTrustedOrigins(opts: {
     try {
       const parsed = new URL(trimmed);
       if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        opts.errors.add("TRUSTED_ORIGINS");
+        continue;
+      }
+      const isLoopback = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname === "[::1]";
+      if (opts.nodeEnv === "production" && parsed.protocol === "http:" && !isLoopback) {
         opts.errors.add("TRUSTED_ORIGINS");
         continue;
       }

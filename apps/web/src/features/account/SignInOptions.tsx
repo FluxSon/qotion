@@ -19,7 +19,7 @@ function AlternativeButtons(props: {
   submitting: boolean;
   onGoogle(): void;
   onPasskey(): void;
-  onConditional(): void;
+  onConditional(signal: AbortSignal): void;
 }): ReactElement | null {
   const { showPasskey, google, showEmail, submitting } = props;
   if (!showPasskey && !google) return null;
@@ -78,9 +78,10 @@ function deriveFlags(caps: Meta["capabilities"], creating: boolean) {
 
 export function SignInOptions({ meta, signIn }: SignInOptionsProps): ReactElement | null {
   const [creating, setCreating] = useState(false);
-  const handleConditional = useCallback(() => {
-    void signIn.passkeySignIn({ conditional: true });
-  }, [signIn]);
+  const passkeySignIn = signIn.passkeySignIn;
+  const handleConditional = useCallback((signal: AbortSignal) => {
+    void passkeySignIn({ conditional: true, signal });
+  }, [passkeySignIn]);
 
   if (meta === null) return null;
   if (signIn.twoFactorPending) {

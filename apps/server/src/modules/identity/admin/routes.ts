@@ -1,6 +1,6 @@
 import {
   AdminBanUserRequest, AdminCreateUserRequest, AdminSetRoleRequest, AdminUserIdParam,
-  AdminUsersListResponse, AdminUserSummary, RegistrationSettingsResponse,
+  AdminUsersListResponse, AdminUserSummary, EmptyBody, RegistrationSettingsResponse,
   UpdateRegistrationSettingsRequest, type UserId,
 } from "@tn/core/contracts";
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from "fastify";
@@ -14,6 +14,7 @@ import { pinnedAccount } from "../pinned.ts";
 export interface AdminUsersRoutesOptions {
   auth: Auth;
   beforeDeleteUser?: (userId: UserId) => Promise<void>;
+  onUserBanned?: (userId: UserId) => Promise<void>;
 }
 
 const EXAMPLE_USER = {
@@ -57,7 +58,8 @@ function registerListAndCreate(app: FastifyInstance, auth: Auth): void {
   });
 }
 
-function registerRoleAndBan(app: FastifyInstance, auth: Auth): void {
+function registerRoleAndBan(app: FastifyInstance, opts: AdminUsersRoutesOptions): void {
+  const { auth } = opts;
   const typed = app.withTypeProvider<ZodTypeProvider>();
   typed.patch("/api/v1/admin/users/:userId/role", {
     schema: routeSchema({
@@ -80,13 +82,15 @@ function registerRoleAndBan(app: FastifyInstance, auth: Auth): void {
     }),
   }, async (req) => {
     await requireAdmin(auth, req);
-    return toSummary(await auth.adminBanUser(req.params.userId, req.body.reason));
+    const banned = await auth.adminBanUser(req.params.userId, req.body.reason);
+    if (opts.onUserBanned) await opts.onUserBanned(req.params.userId);
+    return toSummary(banned);
   });
 
   typed.post("/api/v1/admin/users/:userId/unban", {
     schema: routeSchema({
       operationId: "adminUnbanUser", summary: "Unban a user (admin)", description: "Lifts a ban on a user account.",
-      tags: ["admin"], auth: "session", params: AdminUserIdParam,
+      tags: ["admin"], auth: "session", params: AdminUserIdParam, body: EmptyBody,
       response: { status: 200, schema: AdminUserSummary, description: "Unbanned user", example: EXAMPLE_USER },
       errors: ["FORBIDDEN", "NOT_FOUND"],
     }),
@@ -103,7 +107,7 @@ function registerRevokeAndDelete(app: FastifyInstance, opts: AdminUsersRoutesOpt
     schema: routeSchema({
       operationId: "adminRevokeUserSessions", summary: "Revoke all sessions for a user (admin)",
       description: "Deletes every active session belonging to the target user.",
-      tags: ["admin"], auth: "session", params: AdminUserIdParam,
+      tags: ["admin"], auth: "session", params: AdminUserIdParam, body: EmptyBody,
       response: { status: 204, description: "Sessions revoked" },
       errors: ["FORBIDDEN", "NOT_FOUND"],
     }),
@@ -164,7 +168,7 @@ function registerRegistrationSettings(app: FastifyInstance, auth: Auth): void {
 export function adminUsersRoutes(opts: AdminUsersRoutesOptions): FastifyPluginAsync {
   return async (app) => {
     registerListAndCreate(app, opts.auth);
-    registerRoleAndBan(app, opts.auth);
+    registerRoleAndBan(app, opts);
     registerRevokeAndDelete(app, opts);
     registerRegistrationSettings(app, opts.auth);
   };

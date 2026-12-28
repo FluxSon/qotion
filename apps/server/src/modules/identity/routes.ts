@@ -26,6 +26,7 @@ export interface IdentityRoutesOptions {
   auth: Auth;
   profile: ProfileService;
   beforeDeleteUser?: (userId: UserId) => Promise<void>;
+  onUserBanned?: (userId: UserId) => Promise<void>;
 }
 
 const EXAMPLE_USER_ID = "01950000-0000-7000-8000-000000000001";
@@ -224,6 +225,6 @@ export function identityRoutes(opts: IdentityRoutesOptions): FastifyPluginAsync 
     await app.register(profileRoutes({ auth: opts.auth, profile: opts.profile }));
     await app.register(authRoutes(opts.auth));
     await app.register(securityRoutes(opts.auth));
-    await app.register(adminUsersRoutes({ auth: opts.auth, beforeDeleteUser: opts.beforeDeleteUser }));
+    await app.register(adminUsersRoutes({ auth: opts.auth, beforeDeleteUser: opts.beforeDeleteUser, onUserBanned: opts.onUserBanned }));
   };
 }

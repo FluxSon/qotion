@@ -2,7 +2,7 @@ import { MIN_PASSWORD_LENGTH, type AdminUserSummary, type UserRole } from "@tn/c
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactElement } from "react";
 import { copyText } from "../../../common/clipboard/copyText.ts";
 import { toastStore } from "../../../common/ui/index.ts";
-import { useAccountStore } from "../../account/index.ts";
+import { accountActions, useAccountStore } from "../../account/index.ts";
 import { SettingRow, SettingsGroup } from "../SettingRow.tsx";
 import { adminUsersApi, type Pin } from "./api.ts";
 import "./Users.css";
@@ -215,13 +215,14 @@ export function UsersTab(): ReactElement {
 
   const activeAdminCount = users.filter((u) => u.role === "admin" && !u.banned).length;
 
-  async function runAction(fn: () => Promise<unknown>, okMessage: string): Promise<void> {
+  async function runAction(fn: () => Promise<unknown>, okMessage: string, selfDemoted = false): Promise<void> {
     setBusy(true);
     setError(null);
     try {
       await fn();
       toastStore.show({ message: okMessage });
-      await load();
+      if (selfDemoted) await accountActions.boot();
+      else await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Action failed.");
     } finally {
@@ -243,7 +244,7 @@ export function UsersTab(): ReactElement {
               isSelf={u.id === current.user.userId}
               isLastAdmin={u.role === "admin" && !u.banned && activeAdminCount <= 1}
               busy={busy}
-              onAction={(fn, msg) => void runAction(fn, msg)}
+              onAction={(fn, msg) => void runAction(fn, msg, u.id === current.user.userId && u.role === "admin" && msg.includes("user"))}
             />
           ))}
           {error !== null ? <p className="admin-users__error" role="alert">{error}</p> : null}

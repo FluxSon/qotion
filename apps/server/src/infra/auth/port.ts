@@ -130,6 +130,7 @@ export interface Auth {
   adminUnbanUser(userId: UserId): Promise<AdminUserRecord>;
   adminRevokeUserSessions(userId: UserId): Promise<void>;
   adminDeleteUser(userId: UserId): Promise<void>;
+  isUserBanned(userId: UserId): Promise<boolean>;
   getAllowPublicSignup(): Promise<boolean>;
   setAllowPublicSignup(allow: boolean, updatedBy: UserId): Promise<{ allowPublicSignup: boolean }>;
   onUserCreated(fn: (user: AuthUser) => Promise<void>): void;

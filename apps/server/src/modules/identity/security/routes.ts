@@ -11,6 +11,11 @@ import type { Auth } from "../../../infra/auth/port.ts";
 import { copySetCookie, toWebHeaders } from "../http-adapters.ts";
 import { pinnedAccount } from "../pinned.ts";
 
+function actorUserId(req: FastifyRequest) {
+  const actor = requireActor(req);
+  return actor.actor.kind === "user" ? actor.actor.userId : pinnedAccount(req).userId;
+}
+
 async function pinnedSessionHeaders(auth: Auth, req: FastifyRequest): Promise<Headers> {
   const headers = toWebHeaders(req.headers);
   const { index, userId } = pinnedAccount(req);
@@ -53,7 +58,7 @@ function registerSessionRoutes(app: FastifyInstance, auth: Auth): void {
       response: { status: 204, description: "Session revoked" }, errors: ["NOT_FOUND"],
     }),
   }, async (req, reply) => {
-    await auth.revokeUserSession(pinnedAccount(req).userId, req.params.sessionId);
+    await auth.revokeUserSession(actorUserId(req), req.params.sessionId);
     return reply.code(204).send();
   });
 }
@@ -64,9 +69,10 @@ function registerPasskeyReadWrite(app: FastifyInstance, auth: Auth): void {
     schema: routeSchema({
       operationId: "listMyPasskeys", summary: "List registered passkeys", description: "Returns user passkeys.",
       tags: ["security"], auth: "session",
-      response: { status: 200, schema: PasskeysListResponse, description: "Passkeys", example: { passkeys: [] } }, errors: [],
+      response: { status: 200, schema: PasskeysListResponse, description: "Passkeys", example: { passkeys: [] } },
+      errors: ["UNAUTHENTICATED"],
     }),
-  }, async (req) => ({ passkeys: await auth.listPasskeys(pinnedAccount(req).userId) }));
+  }, async (req) => ({ passkeys: await auth.listPasskeys(actorUserId(req)) }));
 
   typed.patch("/api/v1/me/security/passkeys/:passkeyId", {
     schema: routeSchema({
@@ -75,7 +81,7 @@ function registerPasskeyReadWrite(app: FastifyInstance, auth: Auth): void {
       response: { status: 200, schema: PasskeyInfo, description: "Updated passkey", example: { id: "pk_1", name: "YubiKey", deviceType: "singleDevice", backedUp: false, createdAt: "2026-01-01T00:00:00.000Z" } },
       errors: ["NOT_FOUND"],
     }),
-  }, async (req) => auth.renamePasskey(pinnedAccount(req).userId, { id: req.params.passkeyId, name: req.body.name }));
+  }, async (req) => auth.renamePasskey(actorUserId(req), { id: req.params.passkeyId, name: req.body.name }));
 
   typed.delete("/api/v1/me/security/passkeys/:passkeyId", {
     schema: routeSchema({
@@ -84,7 +90,7 @@ function registerPasskeyReadWrite(app: FastifyInstance, auth: Auth): void {
       response: { status: 204, description: "Passkey deleted" }, errors: ["NOT_FOUND"],
     }),
   }, async (req, reply) => {
-    await auth.deletePasskey(pinnedAccount(req).userId, req.params.passkeyId);
+    await auth.deletePasskey(actorUserId(req), req.params.passkeyId);
     return reply.code(204).send();
   });
 }
