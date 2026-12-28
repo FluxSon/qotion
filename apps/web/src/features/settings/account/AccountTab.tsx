@@ -1,9 +1,10 @@
-import { DISPLAY_NAME_MAX } from "@tn/core/contracts";
-import { useRef, useState, type FormEvent, type ReactElement } from "react";
+import { DISPLAY_NAME_MAX, type DeviceAccount } from "@tn/core/contracts";
+import { useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { toastStore } from "../../../common/ui/index.ts";
 import { accountActions, useAccountStore } from "../../account/index.ts";
 import { SettingRow, SettingsGroup } from "../SettingRow.tsx";
 import { Avatar } from "./Avatar.tsx";
+import { PasskeysGroup } from "./passkeys/PasskeysGroup.tsx";
 import "./Account.css";
 
 function validate(name: string): string | null {
@@ -13,15 +14,30 @@ function validate(name: string): string | null {
   return null;
 }
 
-/** Settings → My account: the editable display name and the read-only sign-in email. */
+/** Settings, My account: the profile, and the passkeys where the server offers them */
 export function AccountTab(): ReactElement {
-  const user = useAccountStore((s) => s.current?.user ?? null);
+  const current = useAccountStore((s) => s.current);
+  const passkeys = useAccountStore((s) => s.meta?.capabilities.passkey === true);
+
+  useEffect(() => {
+    accountActions.loadMeta().catch(() => undefined);
+  }, []);
+
+  if (current === null) return <p className="my-account__hint">Sign in to manage your account.</p>;
+  const { index, user } = current;
+  return (
+    <>
+      <ProfileForm key={user.userId} user={user} />
+      {passkeys ? <PasskeysGroup account={index} userId={user.userId} /> : null}
+    </>
+  );
+}
+
+function ProfileForm({ user }: { user: DeviceAccount }): ReactElement {
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  if (user === null) return <p className="my-account__hint">Sign in to manage your account.</p>;
 
   const value = draft ?? user.name;
   const invalid = validate(value);
@@ -47,7 +63,7 @@ export function AccountTab(): ReactElement {
   }
 
   return (
-    <form key={user.userId} className="my-account" onSubmit={(event) => void handleSubmit(event)} aria-label="My account">
+    <form className="my-account" onSubmit={(event) => void handleSubmit(event)} aria-label="My account">
       <SettingsGroup title="Profile">
         <div className="my-account__profile">
           <Avatar name={user.name} image={user.image} />

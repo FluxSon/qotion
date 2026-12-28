@@ -8,11 +8,12 @@ import type { Db } from "../../db/client.ts";
 import * as identityTables from "../../modules/identity/tables.ts";
 import { SESSION_EXPIRES_IN_SECONDS, cookieConfig, deviceCookieHeader, sessionCookieName } from "./cookies.ts";
 import { buildOAuthMetadataFetcher, createOAuthOps, dcrBeforeHook, type OAuthBackend } from "./oauth.ts";
+import { createPasskeys } from "./passkeys.ts";
 import type { Auth, AuthOAuth, AuthUser, ConsentResolver, SignupGate } from "./port.ts";
 import { createSessionApi, toAuthUser, type SessionBackend } from "./session.ts";
 import { signupDecision } from "./signup.ts";
 import type { SignupMode } from "../../env.ts";
-import { isLocalAppUrl } from "../../env-exposure.ts";
+import { isLocalAppUrl, supportsPasskeys } from "../../env-exposure.ts";
 
 export interface CreateAuthOptions {
   db: Pick<Db, "orm">;
@@ -90,12 +91,12 @@ function buildMcpPlugin(appUrl: string, resolveClaim: () => ConsentResolver) {
   });
 }
 
-function makeBaseAuthConfig(opts: CreateAuthOptions, state: HookState) {
+function makeBaseAuthConfig(opts: CreateAuthOptions, state: HookState, orm = opts.db.orm) {
   return {
     baseURL: opts.appUrl,
     basePath: "/api/auth",
     secret: opts.secret,
-    database: drizzleAdapter(opts.db.orm, { provider: "pg", schema: identityTables }),
+    database: drizzleAdapter(orm, { provider: "pg", schema: identityTables }),
     emailAndPassword: { enabled: false },
     account: { accountLinking: { enabled: false } },
     // Sessions are resolved by listing the device cookies and never through BA's `getSession`, so BA's
@@ -268,6 +269,16 @@ export function createAuth(opts: CreateAuthOptions): Auth {
     sessionCookieName: cookieName,
   });
 
+  const passkeys = !supportsPasskeys(opts.appUrl)
+    ? undefined
+    : createPasskeys({
+        ...opts,
+        baseConfig: (orm) => makeBaseAuthConfig(opts, state, orm),
+        onUserCreated: async (user) => {
+          for (const fn of state.userCreated) await fn(user);
+        },
+      });
+
   return {
     handle: async (request) => {
       if (!isHandleAllowed(request, prefixes, oauthEnabled)) return new Response("Not found", { status: 404 });
@@ -279,8 +290,9 @@ export function createAuth(opts: CreateAuthOptions): Auth {
     setSignupGate: (fn) => {
       state.gate = fn;
     },
-    capabilities: { google: opts.google !== null, testAuth: opts.testAuth, mcp: oauthEnabled },
+    capabilities: { google: opts.google !== null, testAuth: opts.testAuth, mcp: oauthEnabled, passkey: passkeys !== undefined },
     sessionCookieName: cookieName,
     ...(oauthOps !== undefined ? { oauth: oauthOps } : {}),
+    ...(passkeys !== undefined ? { passkeys } : {}),
   };
 }

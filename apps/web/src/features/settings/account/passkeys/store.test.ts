@@ -1,0 +1,58 @@
+import { PasskeyId, UserId, type Passkey } from "@tn/core/contracts";
+import { describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../../../common/api/index.ts";
+import { PasskeyError } from "../../../../common/webauthn/passkey.ts";
+import type { PasskeysApi } from "./api.ts";
+import { createPasskeysStore } from "./store.ts";
+
+const ADA = { account: 0, userId: UserId.parse("01950000-0000-7000-8000-000000000001") };
+const BEA = { account: 1, userId: UserId.parse("01950000-0000-7000-8000-000000000002") };
+const KEY: Passkey = { id: PasskeyId.parse("01950000-0000-7000-8000-0000000000c1"), name: "Laptop", createdAt: "2026-01-05T09:00:00.000Z" };
+
+function fakeApi(overrides: Partial<PasskeysApi> = {}): PasskeysApi {
+  return { list: async () => [KEY], add: async () => undefined, rename: async () => KEY, remove: async () => undefined, ...overrides };
+}
+
+describe("passkeys store", () => {
+  it("shows the list again after an action, and says it is busy meanwhile", async () => {
+    const list = vi.fn<PasskeysApi["list"]>().mockResolvedValueOnce([]).mockResolvedValueOnce([KEY]);
+    const store = createPasskeysStore(fakeApi({ list }));
+    await store.actions.load(ADA);
+    expect(store.getState()).toEqual({ items: [], busy: null, error: null });
+    const adding = store.actions.add();
+    expect(store.getState().busy).toBe("add");
+    expect(await adding).toBe(true);
+    expect(store.getState()).toEqual({ items: [KEY], busy: null, error: null });
+  });
+
+  it.each<[string, unknown, string]>([
+    ["the browser's own reason", new PasskeyError("No passkey was created."), "No passkey was created."],
+    ["the last way in", new ApiError("LAST_SIGN_IN_METHOD", "x", { status: 409 }), "This is your only way to sign in. Add another passkey before you remove it."],
+    ["anything else", new Error("boom"), "Couldn't remove the passkey. Try again."],
+  ])("keeps the list and explains %s", async (_name, err, text) => {
+    const store = createPasskeysStore(fakeApi({ remove: () => Promise.reject(err) }));
+    await store.actions.load(ADA);
+    expect(await store.actions.remove(KEY.id)).toBe(false);
+    expect(store.getState()).toEqual({ items: [KEY], busy: null, error: text });
+  });
+
+  it("treats a passkey that is already gone as removed", async () => {
+    const list = vi.fn<PasskeysApi["list"]>().mockResolvedValueOnce([KEY]).mockResolvedValueOnce([]);
+    const gone = new ApiError("NOT_FOUND", "x", { status: 404 });
+    const store = createPasskeysStore(fakeApi({ list, remove: () => Promise.reject(gone) }));
+    await store.actions.load(ADA);
+    expect(await store.actions.remove(KEY.id)).toBe(true);
+    expect(store.getState().items).toEqual([]);
+  });
+
+  it("drops an answer that arrives after the account changed", async () => {
+    let answer: (items: Passkey[]) => void = () => undefined;
+    const list = vi.fn<PasskeysApi["list"]>().mockReturnValueOnce(new Promise((resolve) => (answer = resolve))).mockResolvedValueOnce([]);
+    const store = createPasskeysStore(fakeApi({ list }));
+    const slow = store.actions.load(ADA);
+    await store.actions.load(BEA);
+    answer([KEY]);
+    await slow;
+    expect(store.getState().items).toEqual([]);
+  });
+});

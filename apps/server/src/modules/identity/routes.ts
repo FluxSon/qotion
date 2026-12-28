@@ -3,24 +3,27 @@ import {
   GoogleCallbackQuery,
   GoogleSignInRequest,
   GoogleSignInResponse,
-  MAX_DEVICE_ACCOUNTS,
   MeResponse,
   type DeviceAccount,
 } from "@tn/core/contracts";
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { AppError } from "../../errors.ts";
 import { routeSchema } from "../../http/route-doc.ts";
 import type { Auth } from "../../infra/auth/port.ts";
 import { copySetCookie, landingPath, publicImage, publicUser, toRequest, toWebHeaders } from "./http-adapters.ts";
+import { passkeyRoutes } from "./passkeys/routes.ts";
+import type { PasskeyService } from "./passkeys/service.ts";
 import { pinnedAccount } from "./pinned.ts";
 import { profileRoutes } from "./profile/routes.ts";
 import type { ProfileService } from "./service.ts";
+import { setupRoutes } from "./setup/routes.ts";
+import { AUTH_RATE_LIMIT, assertDeviceHasRoom, deviceIsFull } from "./sign-in-guard.ts";
 
 export interface IdentityRoutesOptions {
   auth: Auth;
   profile: ProfileService;
+  passkeys: PasskeyService;
 }
 
 const EXAMPLE_USER_ID = "01950000-0000-7000-8000-000000000001";
@@ -29,9 +32,6 @@ const EXAMPLE_USER = { id: EXAMPLE_USER_ID, email: "ada@example.com", name: "Ada
 /** Fixed app path the callback sends the browser to on failure (the success path is `SIGN_IN_DONE_PATH`). */
 const SIGN_IN_ERROR_PATH = "/sign-in?error=google";
 const SIGN_IN_LIMIT_PATH = "/sign-in?error=account_limit";
-
-/** Same `auth` bucket as `bucketFor("/api/auth/*")`, stated per route so the limit is explicit. */
-const AUTH_RATE_LIMIT = { bucket: "auth", max: 20, windowMs: 60_000, keyBy: "ip" } as const;
 
 const SignOutBody = z.object({}).meta({
   id: "SignOutBody",
@@ -46,11 +46,6 @@ async function callGoogle(auth: Auth, req: FastifyRequest): Promise<Response | n
     req.log.warn({ err: error }, "google callback failed");
     return null;
   }
-}
-
-/** A device holds `MAX_DEVICE_ACCOUNTS`; one more sign-in would leave a live session no cookie points at (S2). */
-async function deviceIsFull(auth: Auth, req: FastifyRequest): Promise<boolean> {
-  return (await auth.listAccounts(toWebHeaders(req.headers))).length >= MAX_DEVICE_ACCOUNTS;
 }
 
 function listAccountsRoute(app: FastifyInstance, auth: Auth): void {
@@ -115,7 +110,7 @@ function startGoogleRoute(app: FastifyInstance, auth: Auth): void {
       }),
     },
     async (req, reply) => {
-      if (await deviceIsFull(auth, req)) throw new AppError("ACCOUNT_LIMIT");
+      await assertDeviceHasRoom(auth, req);
       const { url, setCookie } = await auth.googleSignIn(toWebHeaders(req.headers), req.body.next);
       copySetCookie(setCookie, reply);
       return { url };
@@ -215,5 +210,7 @@ export function identityRoutes(opts: IdentityRoutesOptions): FastifyPluginAsync 
     getMeRoute(app, opts.auth);
     signOutMeRoute(app, opts.auth);
     await app.register(profileRoutes({ auth: opts.auth, profile: opts.profile }));
+    await app.register(passkeyRoutes({ auth: opts.auth, passkeys: opts.passkeys }));
+    await app.register(setupRoutes({ auth: opts.auth }));
   };
 }
