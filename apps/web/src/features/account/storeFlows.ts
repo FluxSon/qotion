@@ -1,4 +1,5 @@
 import type {
+  AuthSignInResponse,
   DeviceAccount,
   Meta,
   UserId,
@@ -38,6 +39,10 @@ export interface SignInTestResult {
   personalSlug: string;
   landingSlug?: string;
 }
+
+export type AuthFlowResult =
+  | { twoFactorRequired: true }
+  | ({ twoFactorRequired: false } & SignInTestResult);
 
 export interface StoreContext {
   apiClient: AccountApi;
@@ -120,6 +125,40 @@ export async function runBoot(ctx: StoreContext): Promise<void> {
   } catch (err) {
     ctx.setState({ status: "error", error: errorMessage(err) });
   }
+}
+
+export async function completeAuthenticatedSession(
+  ctx: StoreContext,
+  res: AuthSignInResponse,
+): Promise<AuthFlowResult> {
+  if (res.twoFactorRequired || res.accountIndex === undefined || res.userId === undefined) {
+    return { twoFactorRequired: true };
+  }
+  const accounts = await ctx.apiClient.listAccounts();
+  const user = accounts.find((a) => a.index === res.accountIndex) ?? null;
+  const { workspaces, lastWorkspaceId = null } = await fetchWorkspaces(ctx.apiClient, res.accountIndex, res.userId);
+  ctx.setState({
+    accounts,
+    current: user !== null ? { index: res.accountIndex, user } : null,
+    workspaces,
+    lastWorkspaceId,
+    workspace: null,
+    status: "ready",
+    error: null,
+  });
+  const personalSlug = findPersonalSlug(workspaces);
+  const landingSlug = chooseLandingSlug({
+    workspaces,
+    serverLastWorkspaceId: lastWorkspaceId,
+    cached: readCachedLastWorkspace(res.userId),
+  });
+  return {
+    twoFactorRequired: false,
+    accountIndex: res.accountIndex,
+    created: res.created === true,
+    personalSlug,
+    landingSlug,
+  };
 }
 
 export async function runSignInTest(ctx: StoreContext, email: string, name: string): Promise<SignInTestResult> {

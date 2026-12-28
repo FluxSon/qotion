@@ -11,6 +11,9 @@ export { ACCOUNT_HEADER, IF_MATCH_HEADER, IfMatchHeaders, MUTATION_HEADER, USER_
 export { Health } from "./api/v1/health.ts";
 export { Meta } from "./api/v1/meta.ts";
 export { AccountsResponse, DeviceAccount, GoogleCallbackQuery, GoogleSignInRequest, GoogleSignInResponse, MAX_DEVICE_ACCOUNTS, Redirect, SafeNextPath } from "./api/v1/accounts.ts";
+export { AuthSignInResponse, EmailSignInRequest, EmailSignUpRequest, MIN_PASSWORD_LENGTH, PasskeyOptionsResponse, PasskeyVerifyRequest, VerifyTwoFactorLoginRequest } from "./api/v1/auth.ts";
+export { BackupCodesResponse, ChangePasswordRequest, PasskeyIdParam, PasskeyInfo, PasskeyRegisterOptionsRequest, PasskeysListResponse, RenamePasskeyRequest, SessionIdParam, SessionInfo, SessionsListResponse, TwoFactorEnableResponse, TwoFactorPasswordRequest, TwoFactorVerifySetupRequest } from "./api/v1/security.ts";
+export { AdminBanUserRequest, AdminCreateUserRequest, AdminSetRoleRequest, AdminUserIdParam, AdminUsersListResponse, AdminUserSummary, RegistrationSettingsResponse, UpdateRegistrationSettingsRequest, UserRole } from "./api/v1/admin-users.ts";
 export { DISPLAY_NAME_MAX, MeResponse, UpdateMeRequest } from "./api/v1/me.ts";
 export { TeamSummary, WorkspaceDetail, WorkspaceParams, WorkspacesResponse, WorkspaceSummary } from "./api/v1/workspaces.ts";
 export { LastWorkspaceResponse, PrefsResponse, PrefsResponseRead, PutLastWorkspaceRequest, PutPrefsRequest } from "./api/v1/prefs.ts";

@@ -15,7 +15,9 @@ import { ConnectionsTab } from "./connections/index.ts";
 import { McpGate } from "./McpGate.tsx";
 import { MembersAction, MembersTab } from "./members/index.ts";
 import { NotificationsTab } from "./notifications/index.ts";
+import { SecurityTab } from "./security/index.ts";
 import { TeamsAction, TeamsTab } from "./teams/index.ts";
+import { UsersTab } from "./users/index.ts";
 import { WorkspaceTab } from "./workspace/index.ts";
 
 export type SettingsGroupId = "account" | "workspace" | "integrations";
@@ -27,6 +29,8 @@ export type SettingsTab = {
   /** Nav icon; the account section shows the user's avatar instead. */
   icon?: ComponentType<{ size?: number }>;
   subtitle: string;
+  /** Visible only to instance administrators. */
+  adminOnly?: boolean;
   /** The section's primary action, right of its title. */
   action?: () => ReactNode;
   render: () => ReactNode;
@@ -47,6 +51,23 @@ export const settingsTabs: SettingsTab[] = [
     group: "account",
     subtitle: "Your profile and how you sign in.",
     render: () => createElement(AccountTab),
+  },
+  {
+    id: "security",
+    label: "Security",
+    group: "account",
+    icon: IconKey,
+    subtitle: "Password, passkeys, two-factor authentication, and active sessions.",
+    render: () => createElement(SecurityTab),
+  },
+  {
+    id: "users",
+    label: "Users",
+    group: "account",
+    icon: IconPeople,
+    subtitle: "Manage instance user accounts, roles, bans, and sessions.",
+    adminOnly: true,
+    render: () => createElement(UsersTab),
   },
   {
     id: "appearance",

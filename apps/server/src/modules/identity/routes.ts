@@ -13,14 +13,19 @@ import { z } from "zod";
 import { AppError } from "../../errors.ts";
 import { routeSchema } from "../../http/route-doc.ts";
 import type { Auth } from "../../infra/auth/port.ts";
+import type { UserId } from "@tn/core/contracts";
+import { adminUsersRoutes } from "./admin/routes.ts";
+import { authRoutes } from "./auth/routes.ts";
 import { copySetCookie, landingPath, publicImage, publicUser, toRequest, toWebHeaders } from "./http-adapters.ts";
 import { pinnedAccount } from "./pinned.ts";
 import { profileRoutes } from "./profile/routes.ts";
+import { securityRoutes } from "./security/routes.ts";
 import type { ProfileService } from "./service.ts";
 
 export interface IdentityRoutesOptions {
   auth: Auth;
   profile: ProfileService;
+  beforeDeleteUser?: (userId: UserId) => Promise<void>;
 }
 
 const EXAMPLE_USER_ID = "01950000-0000-7000-8000-000000000001";
@@ -84,6 +89,8 @@ function listAccountsRoute(app: FastifyInstance, auth: Auth): void {
             email: a.user.email,
             name: a.user.name,
             image: publicImage(a.user.image),
+            ...(a.user.role !== undefined ? { role: a.user.role } : {}),
+            ...(a.user.twoFactorEnabled !== undefined ? { twoFactorEnabled: a.user.twoFactorEnabled } : {}),
           }),
         ),
       };
@@ -215,5 +222,8 @@ export function identityRoutes(opts: IdentityRoutesOptions): FastifyPluginAsync 
     getMeRoute(app, opts.auth);
     signOutMeRoute(app, opts.auth);
     await app.register(profileRoutes({ auth: opts.auth, profile: opts.profile }));
+    await app.register(authRoutes(opts.auth));
+    await app.register(securityRoutes(opts.auth));
+    await app.register(adminUsersRoutes({ auth: opts.auth, beforeDeleteUser: opts.beforeDeleteUser }));
   };
 }

@@ -1,9 +1,11 @@
 import {
+  AuthSignInResponse,
   type DeviceAccount,
   GoogleSignInResponse,
   LastWorkspaceResponse,
   Meta,
   MeResponse,
+  PasskeyOptionsResponse,
   TestSignInResponse,
   WorkspaceDetail,
   type UserId,
@@ -22,6 +24,11 @@ export interface AccountApi {
   listAccounts(): Promise<readonly DeviceAccount[]>;
   testSignIn(email: string, name: string): Promise<TestSignInResponse>;
   googleSignIn(next: string): Promise<GoogleSignInResponse>;
+  signUpEmail?(name: string, email: string, password: string): Promise<AuthSignInResponse>;
+  signInEmail?(email: string, password: string): Promise<AuthSignInResponse>;
+  verifyTwoFactorLogin?(code: string, isBackupCode: boolean): Promise<AuthSignInResponse>;
+  passkeyAuthOptions?(): Promise<PasskeyOptionsResponse>;
+  passkeyAuthVerify?(response: Record<string, unknown>): Promise<AuthSignInResponse>;
   /** `userId` is the account the UI shows at `index`: a shifted index fails and moves, it never acts as another user (S1). */
   signOut(index: number, userId: UserId): Promise<void>;
   listWorkspaces(index: number, userId: UserId): Promise<readonly WorkspaceSummary[]>;
@@ -45,6 +52,26 @@ export function testSignIn(email: string, name: string): Promise<TestSignInRespo
 
 export function googleSignIn(next: string): Promise<GoogleSignInResponse> {
   return api().client.sendUnpinned("POST", "/api/v1/accounts/google", { next }, GoogleSignInResponse);
+}
+
+export function signUpEmail(name: string, email: string, password: string): Promise<AuthSignInResponse> {
+  return api().client.sendUnpinned("POST", "/api/v1/accounts/sign-up", { name, email, password }, AuthSignInResponse);
+}
+
+export function signInEmail(email: string, password: string): Promise<AuthSignInResponse> {
+  return api().client.sendUnpinned("POST", "/api/v1/accounts/sign-in", { email, password }, AuthSignInResponse);
+}
+
+export function verifyTwoFactorLogin(code: string, isBackupCode: boolean): Promise<AuthSignInResponse> {
+  return api().client.sendUnpinned("POST", "/api/v1/accounts/two-factor/verify", { code, isBackupCode }, AuthSignInResponse);
+}
+
+export function passkeyAuthOptions(): Promise<PasskeyOptionsResponse> {
+  return api().client.sendUnpinned("POST", "/api/v1/accounts/passkey/options", {}, PasskeyOptionsResponse);
+}
+
+export function passkeyAuthVerify(response: Record<string, unknown>): Promise<AuthSignInResponse> {
+  return api().client.sendUnpinned("POST", "/api/v1/accounts/passkey/verify", { response }, AuthSignInResponse);
 }
 
 export function signOut(index: number, userId: UserId): Promise<void> {
@@ -80,6 +107,11 @@ export const accountApi: AccountApi = {
   listAccounts,
   testSignIn,
   googleSignIn,
+  signUpEmail,
+  signInEmail,
+  verifyTwoFactorLogin,
+  passkeyAuthOptions,
+  passkeyAuthVerify,
   signOut,
   listWorkspaces,
   listWorkspacesWithLast,

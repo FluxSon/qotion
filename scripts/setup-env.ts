@@ -59,5 +59,5 @@ if (clientFile !== null) {
 
 writeFileSync(envPath, text, { mode: 0o600 });
 chmodSync(envPath, 0o600);
-const google = current("GOOGLE_CLIENT_ID") === "" ? "NOT set (no client_secret*.json found)" : "set";
-console.log(`.env is ready. Google sign-in: ${google}.`);
+const google = current("GOOGLE_CLIENT_ID") === "" ? "optional (unset)" : "enabled";
+console.log(`.env is ready. Email/Password, Passkeys, and TOTP 2FA enabled. Google OAuth: ${google}.`);

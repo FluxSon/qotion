@@ -1,0 +1,149 @@
+import { UserId } from "@tn/core/contracts";
+import { and, desc, eq } from "drizzle-orm";
+import type { Db } from "../../db/client.ts";
+import { AppError } from "../../errors.ts";
+import { session as sessionTable, user as userTable } from "../../modules/identity/tables.ts";
+import { isRecord, type BaCallContext } from "./auth-helpers.ts";
+import type { AdminUserRecord, UserRole, UserSessionInfo } from "./port.ts";
+import { normalizeRole } from "./session.ts";
+
+export interface AdminUserOps {
+  listUserSessions(userId: UserId, currentSessionId: string): Promise<UserSessionInfo[]>;
+  revokeUserSession(userId: UserId, sessionId: string): Promise<void>;
+  adminListUsers(): Promise<AdminUserRecord[]>;
+  adminCreateUser(body: { name: string; email: string; password: string; role: UserRole }): Promise<AdminUserRecord>;
+  adminSetRole(userId: UserId, role: UserRole): Promise<AdminUserRecord>;
+  adminBanUser(userId: UserId, reason?: string): Promise<AdminUserRecord>;
+  adminUnbanUser(userId: UserId): Promise<AdminUserRecord>;
+  adminRevokeUserSessions(userId: UserId): Promise<void>;
+  adminDeleteUser(userId: UserId): Promise<void>;
+}
+
+const adminUserColumns = {
+  id: userTable.id, name: userTable.name, email: userTable.email, image: userTable.image,
+  role: userTable.role, twoFactorEnabled: userTable.twoFactorEnabled, banned: userTable.banned,
+  banReason: userTable.banReason, banExpires: userTable.banExpires, createdAt: userTable.createdAt,
+};
+
+type RawAdminRow = {
+  id: string; name: string; email: string; image: string | null; role: string;
+  twoFactorEnabled: boolean | null; banned: boolean | null; banReason: string | null;
+  banExpires: Date | null; createdAt: Date;
+};
+
+function toAdminUser(row: RawAdminRow): AdminUserRecord {
+  return {
+    id: UserId.parse(row.id), name: row.name, email: row.email, image: row.image,
+    role: normalizeRole(row.role), twoFactorEnabled: row.twoFactorEnabled === true,
+    banned: row.banned === true, banReason: row.banReason,
+    banExpires: row.banExpires ? row.banExpires.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export interface AdminOpsDeps {
+  db: Pick<Db, "orm">;
+  ctx: BaCallContext;
+  runAsAdmin<T>(fn: () => Promise<T>): Promise<T>;
+  onSessionRevoked(e: { userId: UserId; sessionId: string }): Promise<void>;
+  signUpWithPassword(body: { name: string; email: string; password: string }): Promise<string>;
+}
+
+async function countActiveAdmins(db: Pick<Db, "orm">): Promise<number> {
+  const rows = await db.orm.select({ id: userTable.id, banned: userTable.banned, banExpires: userTable.banExpires }).from(userTable).where(eq(userTable.role, "admin"));
+  const nowMs = Date.now();
+  return rows.filter((r) => r.banned !== true || (r.banExpires !== null && r.banExpires.getTime() <= nowMs)).length;
+}
+
+async function loadAdminUser(db: Pick<Db, "orm">, userId: UserId): Promise<AdminUserRecord> {
+  const [row] = await db.orm.select(adminUserColumns).from(userTable).where(eq(userTable.id, userId)).limit(1);
+  if (row === undefined) throw new AppError("NOT_FOUND");
+  return toAdminUser(row);
+}
+
+async function deleteSessionsAndNotify(deps: AdminOpsDeps, userId: UserId): Promise<void> {
+  const rows = await deps.db.orm.delete(sessionTable).where(eq(sessionTable.userId, userId)).returning({ id: sessionTable.id });
+  for (const row of rows) await deps.onSessionRevoked({ userId, sessionId: row.id });
+}
+
+async function setRoleImpl(db: Pick<Db, "orm">, userId: UserId, role: UserRole): Promise<AdminUserRecord> {
+  const target = await loadAdminUser(db, userId);
+  if (target.role === "admin" && role !== "admin" && (await countActiveAdmins(db)) <= 1) {
+    throw new AppError("LAST_ADMIN", "Cannot demote the last remaining admin");
+  }
+  const [updated] = await db.orm.update(userTable).set({ role }).where(eq(userTable.id, userId)).returning(adminUserColumns);
+  if (updated === undefined) throw new AppError("NOT_FOUND");
+  return toAdminUser(updated);
+}
+
+async function banUserImpl(deps: AdminOpsDeps, userId: UserId, reason?: string): Promise<AdminUserRecord> {
+  const target = await loadAdminUser(deps.db, userId);
+  if (target.role === "admin" && (await countActiveAdmins(deps.db)) <= 1) {
+    throw new AppError("LAST_ADMIN", "Cannot ban the last remaining admin");
+  }
+  const [updated] = await deps.db.orm.update(userTable).set({ banned: true, banReason: reason ?? null, banExpires: null }).where(eq(userTable.id, userId)).returning(adminUserColumns);
+  if (updated === undefined) throw new AppError("NOT_FOUND");
+  await deleteSessionsAndNotify(deps, userId);
+  return toAdminUser(updated);
+}
+
+async function deleteUserImpl(deps: AdminOpsDeps, userId: UserId): Promise<void> {
+  const target = await loadAdminUser(deps.db, userId);
+  if (target.role === "admin" && (await countActiveAdmins(deps.db)) <= 1) {
+    throw new AppError("LAST_ADMIN", "Cannot delete the last remaining admin");
+  }
+  await deleteSessionsAndNotify(deps, userId);
+  const deleted = await deps.db.orm.delete(userTable).where(eq(userTable.id, userId)).returning({ id: userTable.id });
+  if (deleted.length === 0) throw new AppError("NOT_FOUND");
+}
+
+function makeSessionOps(deps: AdminOpsDeps) {
+  return {
+    async listUserSessions(userId: UserId, currentSessionId: string): Promise<UserSessionInfo[]> {
+      const rows = await deps.db.orm
+        .select({ id: sessionTable.id, ipAddress: sessionTable.ipAddress, userAgent: sessionTable.userAgent, createdAt: sessionTable.createdAt, expiresAt: sessionTable.expiresAt })
+        .from(sessionTable).where(eq(sessionTable.userId, userId)).orderBy(desc(sessionTable.createdAt));
+      return rows.map((r) => ({ id: r.id, ipAddress: r.ipAddress, userAgent: r.userAgent, createdAt: r.createdAt.toISOString(), expiresAt: r.expiresAt.toISOString(), current: r.id === currentSessionId }));
+    },
+    async revokeUserSession(userId: UserId, sessionId: string): Promise<void> {
+      const deleted = await deps.db.orm.delete(sessionTable).where(and(eq(sessionTable.id, sessionId), eq(sessionTable.userId, userId))).returning({ id: sessionTable.id });
+      if (deleted.length === 0) throw new AppError("NOT_FOUND");
+      await deps.onSessionRevoked({ userId, sessionId });
+    },
+  };
+}
+
+export function createAdminUserOps(deps: AdminOpsDeps): AdminUserOps {
+  const { db } = deps;
+  return {
+    ...makeSessionOps(deps),
+    async adminListUsers() {
+      return (await db.orm.select(adminUserColumns).from(userTable).orderBy(desc(userTable.createdAt))).map(toAdminUser);
+    },
+    async adminCreateUser(body) {
+      const createdId = await deps.runAsAdmin(() => deps.signUpWithPassword(body));
+      const [updated] = await db.orm.update(userTable).set({ role: body.role }).where(eq(userTable.id, createdId)).returning(adminUserColumns);
+      if (updated === undefined) throw new AppError("INTERNAL", "Created user missing");
+      return toAdminUser(updated);
+    },
+    adminSetRole: (userId, role) => setRoleImpl(db, userId, role),
+    adminBanUser: (userId, reason) => banUserImpl(deps, userId, reason),
+    async adminUnbanUser(userId) {
+      const [updated] = await db.orm.update(userTable).set({ banned: false, banReason: null, banExpires: null }).where(eq(userTable.id, userId)).returning(adminUserColumns);
+      if (updated === undefined) throw new AppError("NOT_FOUND");
+      return toAdminUser(updated);
+    },
+    async adminRevokeUserSessions(userId) {
+      await loadAdminUser(db, userId);
+      await deleteSessionsAndNotify(deps, userId);
+    },
+    adminDeleteUser: (userId) => deleteUserImpl(deps, userId),
+  };
+}
+
+export function extractUserIdFromSignup(json: unknown): string {
+  const obj = isRecord(json) ? json : {};
+  const userObj = isRecord(obj.user) ? obj.user : {};
+  if (typeof userObj.id !== "string") throw new AppError("INTERNAL", "Missing created user id");
+  return userObj.id;
+}

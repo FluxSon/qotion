@@ -9,6 +9,8 @@ export const MeResponse = z
       email: z.string(),
       name: z.string(),
       image: HttpsUrl.nullable(),
+      role: z.enum(["admin", "user"]).optional(),
+      twoFactorEnabled: z.boolean().optional(),
     }),
     accountIndex: z.number().int().min(0).max(4),
   })

@@ -94,18 +94,27 @@ Qotion comes with a template for each of these setups: open **Templates** in the
 
 ## Quick start
 
-You need Docker with Compose and a [Google OAuth client](docs/ops/install.md#1-create-the-google-oauth-client) for sign-in.
+You need Docker with Compose. No external OAuth credentials are required — the first account you create becomes the instance **admin**, with built-in **Email/Password**, **Passkeys (WebAuthn)**, and **TOTP 2FA**.
 
 ```sh
 mkdir qotion && cd qotion
 curl -fLO https://github.com/fastestdevalive/qotion/releases/download/v0.0.2/compose.yaml
-# move the Google client's JSON file into this folder, then:
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/config" ghcr.io/fastestdevalive/qotion:0.0.2 \
   node setup/scripts/setup-env.ts --dir /config     # writes .env with fresh secrets
 docker compose up -d --wait
 ```
 
-Open `http://localhost:3000` in Chrome or Firefox and sign in.
+Open `http://localhost:3000` in Chrome or Firefox and create your admin account.
+
+### Auth & self-hosted environment variables
+
+| Variable | Description |
+|---|---|
+| `BETTER_AUTH_SECRET` | Required in production. High-entropy secret (>= 32 chars) used to sign sessions and tokens. |
+| `BETTER_AUTH_URL` | Optional override of `APP_URL` for Better Auth callbacks and WebAuthn `rpID`/origin. |
+| `TRUSTED_ORIGINS` | Comma-separated origins allowed for reverse proxies or Tailscale (used for CSRF/Origin and Passkeys). |
+| `ALLOW_PUBLIC_SIGNUP` | Default `false`. After the first admin is created, only admins or invited users may create accounts. |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional. When both are set, Google OAuth sign-in is enabled and shown on the login screen. |
 
 - **First time?** Follow the [install guide](docs/ops/install.md) step by step.
 - **Sharing with a team?** [Serve it over HTTPS with Tailscale](docs/ops/install.md#5-share-it-with-your-team-over-https-tailscale), without exposing it to the internet.

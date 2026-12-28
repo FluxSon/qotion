@@ -10,6 +10,11 @@ export const Meta = z
       google: z.boolean(),
       testAuth: z.boolean(),
       mcp: z.boolean().optional(),
+      emailPassword: z.boolean().optional(),
+      passkey: z.boolean().optional(),
+      twoFactor: z.boolean().optional(),
+      allowSignup: z.boolean().optional(),
+      needsBootstrap: z.boolean().optional(),
     }),
   })
   .meta({
@@ -20,7 +25,16 @@ export const Meta = z
         serverVersion: "0.1.0",
         protocol: 1,
         minClientVersion: "0.1.0",
-        capabilities: { google: false, testAuth: false, mcp: true },
+        capabilities: {
+          google: false,
+          testAuth: false,
+          mcp: true,
+          emailPassword: true,
+          passkey: true,
+          twoFactor: true,
+          allowSignup: false,
+          needsBootstrap: false,
+        },
       },
     ],
   });

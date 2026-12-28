@@ -37,6 +37,9 @@ services:
       NODE_ENV: production
       # Local default; set APP_URL in .env for any other origin (it must then be https).
       APP_URL: ${APP_URL:-http://localhost:${APP_PORT:-3000}}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-${APP_URL:-http://localhost:${APP_PORT:-3000}}}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
+      ALLOW_PUBLIC_SIGNUP: ${ALLOW_PUBLIC_SIGNUP:-false}
       HOST: 0.0.0.0
       PORT: "3000"
       # Lets a plain-http localhost APP_URL pass the production https check: safe because the port below is

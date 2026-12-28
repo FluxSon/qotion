@@ -79,7 +79,9 @@ function NavItem({ entry, active }: { entry: SettingsTab; active: boolean }): Re
 
 /** Desktop Settings: a centred modal with the section nav and the active section. */
 export function SettingsModal({ tab }: { tab: string | undefined }): ReactElement {
-  const active = settingsTabs.find((entry) => entry.id === tab) ?? settingsTabs[0];
+  const isAdmin = useAccountStore((s) => s.current?.user.role === "admin");
+  const visibleTabs = settingsTabs.filter((entry) => !entry.adminOnly || isAdmin);
+  const active = visibleTabs.find((entry) => entry.id === tab) ?? visibleTabs[0];
   const dialog = useRef<HTMLDivElement>(null);
   const trapRoot = useTrapRoot(dialog);
   useDocumentTitle("Settings", { overlay: true });

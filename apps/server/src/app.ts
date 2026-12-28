@@ -19,6 +19,7 @@ import { ctxPlugin } from "./http/ctx.ts";
 import { rateLimitPlugin, type RateLimitPluginOptions } from "./http/rate-limit.ts";
 import { inlineScriptHashes, securityPlugin, type SecurityOptions } from "./http/security.ts";
 import { readIndexHtml, webPlugin, type WebOptions } from "./http/web.ts";
+import { prepareUserDeletion } from "./http/user-delete-cleanup.ts";
 import { newId, systemClock } from "./ids.ts";
 import { createProfileService, getUsersByIds, identityRoutes } from "./modules/identity/index.ts";
 import {
@@ -63,6 +64,7 @@ function securityOptions(env: Env, web: WebOptions): SecurityOptions {
       : [];
   return {
     appOrigin: new URL(env.appUrl).origin,
+    trustedOrigins: env.trustedOrigins,
     webMode: env.webMode,
     nodeEnv: env.nodeEnv,
     scriptHashes,
@@ -164,8 +166,14 @@ async function registerHttp(
   await app.register(securityPlugin, securityOptions(env, deps.web));
   await app.register(ctxPlugin, { auth: ports.auth, newId, clock: systemClock });
   await app.register(healthPlugin, { ready: () => isReady(db) });
-  await app.register(metaPlugin, { version: env.version, capabilities: ports.auth.capabilities });
-  await app.register(identityRoutes({ auth: ports.auth, profile: createProfileService({ db }) }));
+  await app.register(metaPlugin, {
+    version: env.version, capabilities: ports.auth.capabilities,
+    hasAnyUser: () => ports.auth.hasAnyUser(), getAllowPublicSignup: () => ports.auth.getAllowPublicSignup(),
+  });
+  await app.register(identityRoutes({
+    auth: ports.auth, profile: createProfileService({ db }),
+    beforeDeleteUser: (userId) => prepareUserDeletion(db, userId),
+  }));
   await app.register(workspacesRoutes({ service, access }));
   await app.register(prefsRoutes, { service: prefs });
   await members.register();

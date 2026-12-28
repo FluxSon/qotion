@@ -9,15 +9,20 @@ import { SignInView } from "./SignInView.tsx";
 
 setupDom();
 
-function meta(google: boolean, testAuth: boolean) {
-  return { serverVersion: "1", protocol: 1, minClientVersion: "0.0.0", capabilities: { google, testAuth } };
+function meta(google: boolean, testAuth: boolean, extra?: { emailPassword?: boolean; needsBootstrap?: boolean; allowSignup?: boolean }) {
+  return {
+    serverVersion: "1",
+    protocol: 1,
+    minClientVersion: "0.0.0",
+    capabilities: { google, testAuth, emailPassword: false, passkey: false, ...extra },
+  };
 }
 
-function setMeta(google: boolean, testAuth: boolean): void {
+function setMeta(google: boolean, testAuth: boolean, extra?: { emailPassword?: boolean; needsBootstrap?: boolean; allowSignup?: boolean }): void {
   vi.spyOn(accountStore.actions, "boot").mockImplementation(async () => undefined);
   vi.spyOn(accountStore, "getState").mockReturnValue({
     ...accountStore.getState(),
-    meta: meta(google, testAuth),
+    meta: meta(google, testAuth, extra),
     status: "signed-out",
   });
 }
@@ -95,5 +100,21 @@ describe("SignInView", () => {
     await waitFor(() => {
       expect(assign).toHaveBeenCalledWith(`/api/auth/oauth2/authorize${query}`);
     });
+  });
+
+  it("shows first-user admin bootstrap form when needsBootstrap is true and hides Google when unconfigured", () => {
+    setMeta(false, false, { emailPassword: true, needsBootstrap: true });
+    render(<SignInView />);
+    expect(screen.getByRole("button", { name: "Create admin account" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
+  });
+
+  it("shows email/password sign-in form when emailPassword is enabled", () => {
+    setMeta(false, false, { emailPassword: true, needsBootstrap: false, allowSignup: false });
+    render(<SignInView />);
+    expect(screen.getByLabelText("Email")).toBeTruthy();
+    expect(screen.getByLabelText("Password")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Create an account" })).toBeNull();
   });
 });

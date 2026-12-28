@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { authEnvFields, resolveGoogle, resolveSecret, resolveSignupMode, type SignupMode } from "./env-auth.ts";
+import {
+  authEnvFields,
+  resolveGoogle,
+  resolveSecret,
+  resolveSignupMode,
+  resolveTrustedOrigins,
+  type SignupMode,
+} from "./env-auth.ts";
 import { validateExposure } from "./env-exposure.ts";
 import { mailEnvFields, resolveMailer, type MailerConfig } from "./env-mail.ts";
 import { parseTrustProxy } from "./env-proxy.ts";
@@ -28,6 +35,9 @@ export interface Env {
   webMode: "dev" | "prod" | "off";
   apiDocs: boolean;
   betterAuthSecret: string;
+  betterAuthUrl: string;
+  trustedOrigins: string[];
+  allowPublicSignup: boolean;
   inviteSecret: string;
   google: { clientId: string; clientSecret: string } | null;
   signupMode: SignupMode;
@@ -128,11 +138,13 @@ function resolveBaseFields(s: z.infer<typeof EnvSource>, nodeEnv: Env["nodeEnv"]
   const host = s.HOST ?? "127.0.0.1";
   const port = s.PORT ?? 4319;
   const { webMode, apiDocs } = resolveWebAndDocs(s, nodeEnv === "production");
+  const appUrl = s.APP_URL ?? s.BETTER_AUTH_URL ?? `http://localhost:${port}`;
   return {
     nodeEnv,
     host,
     port,
-    appUrl: s.APP_URL ?? `http://localhost:${port}`,
+    appUrl,
+    betterAuthUrl: s.BETTER_AUTH_URL ?? appUrl,
     databaseUrl: s.DATABASE_URL,
     dbPoolSize: s.DB_POOL_SIZE ?? 10,
     logLevel: s.LOG_LEVEL ?? "info",
@@ -149,6 +161,22 @@ function resolveBaseFields(s: z.infer<typeof EnvSource>, nodeEnv: Env["nodeEnv"]
 function resolveInlineDelay(raw: number | undefined, nodeEnv: Env["nodeEnv"], seconds: number): number {
   if (raw !== undefined) return raw;
   return nodeEnv === "test" ? 0 : seconds;
+}
+
+function resolveAuthConfig(
+  s: z.infer<typeof EnvSource>,
+  base: { appUrl: string; betterAuthUrl: string; nodeEnv: Env["nodeEnv"] },
+  errors: Set<string>,
+) {
+  return {
+    betterAuthSecret: resolveSecret({ key: "BETTER_AUTH_SECRET", raw: s.BETTER_AUTH_SECRET, nodeEnv: base.nodeEnv, errors }),
+    betterAuthUrl: base.betterAuthUrl,
+    trustedOrigins: resolveTrustedOrigins({ appUrl: base.appUrl, betterAuthUrl: base.betterAuthUrl, raw: s.TRUSTED_ORIGINS, errors }),
+    allowPublicSignup: s.ALLOW_PUBLIC_SIGNUP === "1" || s.ALLOW_PUBLIC_SIGNUP === "true",
+    inviteSecret: resolveSecret({ key: "INVITE_SECRET", raw: s.INVITE_SECRET, nodeEnv: base.nodeEnv, errors }),
+    google: resolveGoogle(s, errors),
+    signupMode: resolveSignupMode(s.SIGNUP_MODE, s.ALLOW_PUBLIC_SIGNUP, errors),
+  };
 }
 
 export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
@@ -183,10 +211,7 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     logLevel: base.logLevel,
     webMode: base.webMode,
     apiDocs: base.apiDocs,
-    betterAuthSecret: resolveSecret({ key: "BETTER_AUTH_SECRET", raw: s.BETTER_AUTH_SECRET, nodeEnv, errors }),
-    inviteSecret: resolveSecret({ key: "INVITE_SECRET", raw: s.INVITE_SECRET, nodeEnv, errors }),
-    google: resolveGoogle(s, errors),
-    signupMode: resolveSignupMode(s.SIGNUP_MODE, errors),
+    ...resolveAuthConfig(s, base, errors),
     testAuth: { enabled: base.testAuthEnabled },
     mailer: resolveMailer(s, nodeEnv, errors),
     push: resolvePush(s, nodeEnv, errors),
@@ -204,7 +229,6 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
   };
 
   if (nodeEnv === "production") {
-    // The dev web mode ships `unsafe-inline` scripts and no HSTS; one secret for both jobs makes a leak of either total.
     if (env.webMode === "dev") errors.add("WEB_MODE");
     if (env.betterAuthSecret === env.inviteSecret) errors.add("INVITE_SECRET");
   }

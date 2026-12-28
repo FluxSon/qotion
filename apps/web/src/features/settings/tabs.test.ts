@@ -12,7 +12,7 @@ describe("settingsTabs", () => {
   it("lists the sections group by group, with the ids the URLs use", () => {
     expect(settingsGroups.map((group) => group.label)).toEqual(["Account", "Workspace", "Integrations"]);
     expect(settingsGroups.map((group) => settingsTabs.filter((tab) => tab.group === group.id).map((tab) => tab.id))).toEqual([
-      ["account", "appearance", "notifications"],
+      ["account", "security", "users", "appearance", "notifications"],
       ["workspace", "members", "teams"],
       ["connections", "api-tokens"],
     ]);

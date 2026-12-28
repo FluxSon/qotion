@@ -111,7 +111,8 @@ function SettingsSection({ tab }: { tab: SettingsTab }): ReactElement {
 /** Settings screen: a modal on desktop, a sheet on mobile URLs. */
 export function SettingsView({ tab }: SettingsViewProps): ReactElement {
   const mobile = useIsMobile();
+  const isAdmin = useAccountStore((s) => s.current?.user.role === "admin");
   if (!mobile) return <SettingsModal tab={tab} />;
-  const section = settingsTabs.find((entry) => entry.id === tab);
+  const section = settingsTabs.filter((entry) => !entry.adminOnly || isAdmin).find((entry) => entry.id === tab);
   return section === undefined ? <SettingsSectionList /> : <SettingsSection key={section.id} tab={section} />;
 }

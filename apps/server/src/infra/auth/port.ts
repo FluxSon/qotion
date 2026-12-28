@@ -1,10 +1,29 @@
 import type { ConsentId, UserId } from "@tn/core/contracts";
 
+export type UserRole = "admin" | "user";
+
 /** Better Auth never leaks past infra/auth: everything here is our own shape. */
-export type AuthUser = { id: UserId; email: string; name: string; image: string | null };
+export type AuthUser = {
+  id: UserId;
+  email: string;
+  name: string;
+  image: string | null;
+  role?: UserRole;
+  twoFactorEnabled?: boolean;
+};
 export type DeviceAccount = { index: number; user: AuthUser; sessionId: string };
 export type ResolvedSession = { user: AuthUser; sessionId: string; accountIndex: number };
 export type SignupGate = (email: string) => Promise<boolean>;
+
+export type AuthCapabilities = {
+  google: boolean;
+  testAuth: boolean;
+  mcp?: boolean;
+  emailPassword?: boolean;
+  passkey?: boolean;
+  twoFactor?: boolean;
+  allowSignup?: boolean;
+};
 
 export interface OAuthValidatedQuery {
   clientId: string;
@@ -33,13 +52,51 @@ export interface AuthOAuth {
   authServerMetadata(request: Request): Promise<Record<string, unknown>>;
 }
 
+export interface UserSessionInfo {
+  id: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+  createdAt: string;
+  expiresAt: string;
+  current: boolean;
+}
+
+export interface PasskeyRecord {
+  id: string;
+  name: string | null;
+  deviceType: string;
+  backedUp: boolean;
+  createdAt: string;
+}
+
+export interface AdminUserRecord {
+  id: UserId;
+  name: string;
+  email: string;
+  image: string | null;
+  role: UserRole;
+  twoFactorEnabled: boolean;
+  banned: boolean;
+  banReason: string | null;
+  banExpires: string | null;
+  createdAt: string;
+}
+
+export interface EmailAuthResult {
+  twoFactorRequired: boolean;
+  user?: AuthUser;
+  setCookie: Headers;
+}
+
 export interface Auth {
-  /** In-process; HTTP mounts only the Google callback. */
+  /** In-process; HTTP mounts only the Google callback and OAuth allowlist. */
   handle(request: Request): Promise<Response>;
   /** createdAt asc, tie session id. */
   listAccounts(headers: Headers): Promise<DeviceAccount[]>;
   /** Throws AppError. */
   resolveSession(headers: Headers, index: number, userId: UserId): Promise<ResolvedSession>;
+  /** Returns Headers presenting the given session's multi-session cookie as the active cookie for BA endpoints. */
+  headersForSession(headers: Headers, sessionId: string): Promise<Headers>;
   /** 60 s re-validation. */
   isSessionValid(sessionId: string): Promise<boolean>;
   /** Batch 60 s re-validation; returns the subset of `ids` that are neither expired nor revoked. */
@@ -48,11 +105,38 @@ export interface Auth {
   signOut(headers: Headers, index: number, userId: UserId): Promise<Headers>;
   /** NOT_FOUND if unconfigured. */
   googleSignIn(headers: Headers, next: string): Promise<{ url: string; setCookie: Headers }>;
+  hasAnyUser(): Promise<boolean>;
+  signUpEmail(headers: Headers, body: { name: string; email: string; password: string }): Promise<{ user: AuthUser; setCookie: Headers }>;
+  signInEmail(headers: Headers, body: { email: string; password: string }): Promise<EmailAuthResult>;
+  verifyTwoFactorLogin(headers: Headers, body: { code: string; isBackupCode?: boolean; trustDevice?: boolean }): Promise<{ user: AuthUser; setCookie: Headers }>;
+  passkeyAuthOptions(headers: Headers): Promise<{ options: Record<string, unknown>; setCookie: Headers }>;
+  passkeyAuthVerify(headers: Headers, body: { response: Record<string, unknown> }): Promise<{ user: AuthUser; setCookie: Headers }>;
+  changePassword(headers: Headers, body: { currentPassword: string; newPassword: string; revokeOtherSessions?: boolean }): Promise<void>;
+  listUserSessions(userId: UserId, currentSessionId: string): Promise<UserSessionInfo[]>;
+  revokeUserSession(userId: UserId, sessionId: string): Promise<void>;
+  listPasskeys(userId: UserId): Promise<PasskeyRecord[]>;
+  passkeyRegisterOptions(headers: Headers, body: { name?: string }): Promise<{ options: Record<string, unknown>; setCookie: Headers }>;
+  passkeyRegisterVerify(headers: Headers, body: { response: Record<string, unknown>; name?: string }): Promise<PasskeyRecord>;
+  renamePasskey(userId: UserId, input: { id: string; name: string }): Promise<PasskeyRecord>;
+  deletePasskey(userId: UserId, id: string): Promise<void>;
+  enableTwoFactor(headers: Headers, password?: string): Promise<{ totpURI: string; backupCodes: string[] }>;
+  verifyTwoFactorSetup(headers: Headers, code: string): Promise<void>;
+  disableTwoFactor(headers: Headers, password?: string): Promise<void>;
+  generateBackupCodes(headers: Headers, password?: string): Promise<{ backupCodes: string[] }>;
+  adminListUsers(): Promise<AdminUserRecord[]>;
+  adminCreateUser(body: { name: string; email: string; password: string; role: UserRole }): Promise<AdminUserRecord>;
+  adminSetRole(userId: UserId, role: UserRole): Promise<AdminUserRecord>;
+  adminBanUser(userId: UserId, reason?: string): Promise<AdminUserRecord>;
+  adminUnbanUser(userId: UserId): Promise<AdminUserRecord>;
+  adminRevokeUserSessions(userId: UserId): Promise<void>;
+  adminDeleteUser(userId: UserId): Promise<void>;
+  getAllowPublicSignup(): Promise<boolean>;
+  setAllowPublicSignup(allow: boolean, updatedBy: UserId): Promise<{ allowPublicSignup: boolean }>;
   onUserCreated(fn: (user: AuthUser) => Promise<void>): void;
   onSessionRevoked(fn: (e: { userId: UserId; sessionId: string }) => Promise<void>): void;
   /** Invite-only: a missing gate or a throw denies. */
   setSignupGate(fn: SignupGate | null): void;
-  readonly capabilities: { google: boolean; testAuth: boolean; mcp?: boolean };
+  readonly capabilities: AuthCapabilities;
   /** For openapi securitySchemes. */
   readonly sessionCookieName: string;
   /** Present when `oauth.enabled` is true. */

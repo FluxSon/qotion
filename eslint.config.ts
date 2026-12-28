@@ -158,7 +158,7 @@ export default defineConfig(
   },
   {
     files: ["apps/web/src/**/*.{ts,tsx}"],
-    ignores: ["apps/web/src/common/clipboard/**", "apps/web/src/**/*.test.{ts,tsx}"],
+    ignores: ["apps/web/src/common/clipboard/**", "apps/web/src/common/webauthn/**", "apps/web/src/**/*.test.{ts,tsx}"],
     rules: {
       "no-restricted-syntax": [
         "error", BANNED_SYNTAX.html, BANNED_SYNTAX.enums, BANNED_SYNTAX.env, BANNED_SYNTAX.sqlRaw, BANNED_SYNTAX.secureContext,

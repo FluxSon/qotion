@@ -5,6 +5,8 @@ import { runSignedOut, watchSession, type SessionContext } from "./session.ts";
 import {
   type AccountState,
   type AccountStatus,
+  type AuthFlowResult,
+  completeAuthenticatedSession,
   runBoot,
   runEnterWorkspace,
   runFinishGoogle,
@@ -14,7 +16,7 @@ import {
   type StoreContext,
 } from "./storeFlows.ts";
 
-export type { AccountState, AccountStatus, SignInTestResult };
+export type { AccountState, AccountStatus, AuthFlowResult, SignInTestResult };
 
 export interface AccountStore {
   getState(): AccountState;
@@ -24,6 +26,11 @@ export interface AccountStore {
     /** Fetches `meta` if a path that skips `boot` (a direct workspace load) left it empty. Rejects if the fetch fails. */
     loadMeta(): Promise<void>;
     signInTest(email: string, name: string): Promise<SignInTestResult>;
+    signUpEmail(name: string, email: string, password: string): Promise<AuthFlowResult>;
+    signInEmail(email: string, password: string): Promise<AuthFlowResult>;
+    verifyTwoFactorLogin(code: string, isBackupCode: boolean): Promise<AuthFlowResult>;
+    signInPasskey(response: Record<string, unknown>): Promise<AuthFlowResult>;
+    passkeyAuthOptions(): Promise<Record<string, unknown>>;
     signInGoogle(next: string): Promise<string>;
     finishGoogle(input: { next: string | null; isNew: boolean }): Promise<string | null>;
     enterWorkspace(index: number, slug: string): Promise<void>;
@@ -116,6 +123,31 @@ function workspaceLost(ctx: StoreContext, userId: UserId, workspaceId: string): 
   });
 }
 
+function createEmailAuthActions(ctx: StoreContext, apiClient: AccountApi) {
+  return {
+    signUpEmail: async (name: string, email: string, password: string) => {
+      if (!apiClient.signUpEmail) throw new Error("Email sign-up is unavailable");
+      return completeAuthenticatedSession(ctx, await apiClient.signUpEmail(name, email, password));
+    },
+    signInEmail: async (email: string, password: string) => {
+      if (!apiClient.signInEmail) throw new Error("Email sign-in is unavailable");
+      return completeAuthenticatedSession(ctx, await apiClient.signInEmail(email, password));
+    },
+    verifyTwoFactorLogin: async (code: string, isBackupCode: boolean) => {
+      if (!apiClient.verifyTwoFactorLogin) throw new Error("Two-factor verification is unavailable");
+      return completeAuthenticatedSession(ctx, await apiClient.verifyTwoFactorLogin(code, isBackupCode));
+    },
+    passkeyAuthOptions: async () => {
+      if (!apiClient.passkeyAuthOptions) throw new Error("Passkey sign-in is unavailable");
+      return (await apiClient.passkeyAuthOptions()).options;
+    },
+    signInPasskey: async (response: Record<string, unknown>) => {
+      if (!apiClient.passkeyAuthVerify) throw new Error("Passkey sign-in is unavailable");
+      return completeAuthenticatedSession(ctx, await apiClient.passkeyAuthVerify(response));
+    },
+  };
+}
+
 export function createAccountStore(deps: { api?: AccountApi; watchSession?: boolean } = {}): AccountStore {
   const apiClient = deps.api ?? accountApi;
   let state: AccountState = INITIAL_STATE;
@@ -139,7 +171,6 @@ export function createAccountStore(deps: { api?: AccountApi; watchSession?: bool
   };
   const session: SessionContext = { ...ctx, reboot: () => runBoot(ctx) };
   if (deps.watchSession === true) watchSession(session);
-  // The request in flight, shared by every caller that asks before it settles.
   let metaLoad: Promise<void> | undefined;
 
   return {
@@ -158,6 +189,7 @@ export function createAccountStore(deps: { api?: AccountApi; watchSession?: bool
         return metaLoad;
       },
       signInTest: (email, name) => runSignInTest(ctx, email, name),
+      ...createEmailAuthActions(ctx, apiClient),
       signInGoogle: async (next) => (await apiClient.googleSignIn(next)).url,
       finishGoogle: (input) => runFinishGoogle(ctx, input),
       enterWorkspace: (index, slug) => runEnterWorkspace(ctx, index, slug),

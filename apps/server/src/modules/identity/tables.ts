@@ -3,6 +3,7 @@
 // `--output` pointing at a temp file, diff it against these two files, and port only the new columns.
 import { relations } from "drizzle-orm";
 import { boolean, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { makeAuthSettings, makePasskey, makeTwoFactor } from "./auth-plugin-tables.ts";
 import {
   makeOAuthAccessToken,
   makeOAuthClient,
@@ -19,6 +20,11 @@ export const user = pgTable("user", {
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").default(false).notNull(),
   image: text("image"),
+  role: text("role").default("user").notNull(),
+  banned: boolean("banned").default(false),
+  banReason: text("ban_reason"),
+  banExpires: timestamp("ban_expires", { withTimezone: true }),
+  twoFactorEnabled: boolean("two_factor_enabled").default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .defaultNow()
@@ -38,6 +44,7 @@ export const session = pgTable(
       .notNull(),
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
+    impersonatedBy: text("impersonated_by"),
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -95,6 +102,9 @@ export const jwks = pgTable("jwks", {
   crv: text("crv"),
 });
 
+export const passkey = makePasskey(user.id);
+export const twoFactor = makeTwoFactor(user.id);
+export const authSettings = makeAuthSettings(user.id);
 export const oauthClient = makeOAuthClient(user.id);
 export const oauthClientResource = makeOAuthClientResource({
   clientId: oauthClient.clientId,
@@ -120,10 +130,20 @@ export { oauthClientAssertion, oauthResource };
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),
   accounts: many(account),
+  passkeys: many(passkey),
+  twoFactors: many(twoFactor),
   oauthClients: many(oauthClient),
   oauthRefreshTokens: many(oauthRefreshToken),
   oauthAccessTokens: many(oauthAccessToken),
   oauthConsents: many(oauthConsent),
+}));
+
+export const passkeyRelations = relations(passkey, ({ one }) => ({
+  user: one(user, { fields: [passkey.userId], references: [user.id] }),
+}));
+
+export const twoFactorRelations = relations(twoFactor, ({ one }) => ({
+  user: one(user, { fields: [twoFactor.userId], references: [user.id] }),
 }));
 
 export const sessionRelations = relations(session, ({ one, many }) => ({

@@ -101,6 +101,10 @@ export function createFakeAuth(): FakeAuth {
       };
     },
 
+    async headersForSession(headers: Headers): Promise<Headers> {
+      return headers;
+    },
+
     async isSessionValid(sessionId: string): Promise<boolean> {
       return validSessions.has(sessionId);
     },
@@ -124,6 +128,88 @@ export function createFakeAuth(): FakeAuth {
 
     async googleSignIn(): Promise<{ url: string; setCookie: Headers }> {
       throw new AppError("NOT_FOUND");
+    },
+
+    async hasAnyUser() {
+      return true;
+    },
+    async signUpEmail() {
+      throw new AppError("NOT_FOUND");
+    },
+    async signInEmail() {
+      throw new AppError("NOT_FOUND");
+    },
+    async verifyTwoFactorLogin() {
+      throw new AppError("NOT_FOUND");
+    },
+    async passkeyAuthOptions() {
+      throw new AppError("NOT_FOUND");
+    },
+    async passkeyAuthVerify() {
+      throw new AppError("NOT_FOUND");
+    },
+    async changePassword() {
+      throw new AppError("NOT_FOUND");
+    },
+    async listUserSessions() {
+      return [];
+    },
+    async revokeUserSession() {
+      throw new AppError("NOT_FOUND");
+    },
+    async listPasskeys() {
+      return [];
+    },
+    async passkeyRegisterOptions() {
+      throw new AppError("NOT_FOUND");
+    },
+    async passkeyRegisterVerify() {
+      throw new AppError("NOT_FOUND");
+    },
+    async renamePasskey() {
+      throw new AppError("NOT_FOUND");
+    },
+    async deletePasskey() {
+      throw new AppError("NOT_FOUND");
+    },
+    async enableTwoFactor() {
+      throw new AppError("NOT_FOUND");
+    },
+    async verifyTwoFactorSetup() {
+      throw new AppError("NOT_FOUND");
+    },
+    async disableTwoFactor() {
+      throw new AppError("NOT_FOUND");
+    },
+    async generateBackupCodes() {
+      throw new AppError("NOT_FOUND");
+    },
+    async adminListUsers() {
+      return [];
+    },
+    async adminCreateUser() {
+      throw new AppError("NOT_FOUND");
+    },
+    async adminSetRole() {
+      throw new AppError("NOT_FOUND");
+    },
+    async adminBanUser() {
+      throw new AppError("NOT_FOUND");
+    },
+    async adminUnbanUser() {
+      throw new AppError("NOT_FOUND");
+    },
+    async adminRevokeUserSessions() {
+      throw new AppError("NOT_FOUND");
+    },
+    async adminDeleteUser() {
+      throw new AppError("NOT_FOUND");
+    },
+    async getAllowPublicSignup() {
+      return false;
+    },
+    async setAllowPublicSignup(allow: boolean) {
+      return { allowPublicSignup: allow };
     },
 
     onUserCreated(fn: (user: AuthUser) => Promise<void>): void {

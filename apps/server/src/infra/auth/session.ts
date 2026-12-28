@@ -1,14 +1,25 @@
 import { UserId } from "@tn/core/contracts";
 import { AppError } from "../../errors.ts";
 import { expiredCookie } from "./cookies.ts";
-import type { AuthUser, DeviceAccount, ResolvedSession } from "./port.ts";
+import type { AuthUser, DeviceAccount, ResolvedSession, UserRole } from "./port.ts";
+
+export interface RawBaUser {
+  id: string;
+  email: string;
+  name: string;
+  image?: string | null;
+  role?: string | null;
+  twoFactorEnabled?: boolean | null;
+  banned?: boolean | null;
+  banExpires?: Date | string | null;
+}
 
 /** What session.ts needs from Better Auth; instance.ts implements it, so BA types stop there. */
 export interface SessionBackend {
   listDeviceSessions(headers: Headers): Promise<
     {
       session: { id: string; createdAt: Date | string };
-      user: { id: string; email: string; name: string; image?: string | null };
+      user: RawBaUser;
     }[]
   >;
   findSession(sessionId: string): Promise<{ token: string; expiresAt: Date } | null>;
@@ -23,13 +34,30 @@ export interface SessionBackend {
 export interface SessionApiOptions {
   backend: SessionBackend;
   google: boolean;
-  isProduction: boolean;
+  secureCookies: boolean;
   /** Name of the session-token cookie; device cookies are `<name>_multi-<token>`. */
   sessionCookieName: string;
 }
 
-export function toAuthUser(u: { id: string; email: string; name: string; image?: string | null }): AuthUser {
-  return { id: UserId.parse(u.id), email: u.email, name: u.name, image: u.image ?? null };
+export function normalizeRole(role: string | null | undefined): UserRole {
+  return role === "admin" ? "admin" : "user";
+}
+
+export function isUserBanned(u: { banned?: boolean | null; banExpires?: Date | string | null }): boolean {
+  if (u.banned !== true) return false;
+  if (u.banExpires === null || u.banExpires === undefined) return true;
+  return new Date(u.banExpires).getTime() > Date.now();
+}
+
+export function toAuthUser(u: RawBaUser): AuthUser {
+  return {
+    id: UserId.parse(u.id),
+    email: u.email,
+    name: u.name,
+    image: u.image ?? null,
+    role: normalizeRole(u.role),
+    twoFactorEnabled: u.twoFactorEnabled === true,
+  };
 }
 
 /** An in-app path only: starts with one "/", never "//" or "/\". */
@@ -44,6 +72,7 @@ type DeviceRow = Awaited<ReturnType<SessionBackend["listDeviceSessions"]>>[numbe
 /** Device accounts in stable order: oldest session first, ties broken by session id. */
 function orderDeviceAccounts(rows: DeviceRow[]): DeviceAccount[] {
   const sorted = rows
+    .filter((r) => !isUserBanned(r.user))
     .map((r) => ({ at: new Date(r.session.createdAt).getTime(), id: r.session.id, user: r.user }))
     .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return sorted.map((r, index) => ({ index, user: toAuthUser(r.user), sessionId: r.id }));
@@ -106,10 +135,10 @@ export function createSessionApi(opts: SessionApiOptions) {
       if (row) {
         await backend.deleteSessionByToken(row.token);
         const multi = `${opts.sessionCookieName}_multi-${row.token.toLowerCase()}`;
-        out.append("set-cookie", expiredCookie(multi, opts.isProduction));
+        out.append("set-cookie", expiredCookie(multi, opts.secureCookies));
       }
       // We never read the single "active" cookie (accounts come from the device cookies), so drop it.
-      out.append("set-cookie", expiredCookie(opts.sessionCookieName, opts.isProduction));
+      out.append("set-cookie", expiredCookie(opts.sessionCookieName, opts.secureCookies));
       return out;
     },
 

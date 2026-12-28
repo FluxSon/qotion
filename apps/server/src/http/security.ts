@@ -13,11 +13,14 @@ declare module "fastify" {
   interface FastifyInstance {
     /** The one origin browsers may use against this app (`new URL(APP_URL).origin`); set by `securityPlugin`. */
     tnAppOrigin: string;
+    /** Allowed browser origins (`appOrigin` plus any configured `TRUSTED_ORIGINS`). */
+    tnTrustedOrigins: readonly string[];
   }
 }
 
 export interface SecurityOptions {
   appOrigin: string;
+  trustedOrigins?: readonly string[];
   webMode: "dev" | "prod" | "off";
   nodeEnv: "development" | "test" | "production";
   scriptHashes: readonly string[];
@@ -51,20 +54,20 @@ export function inlineScriptHashes(html: string): string[] {
  */
 export function assertUpgradeOrigin(req: {
   headers: { origin?: string | string[] | undefined };
-  server: { tnAppOrigin?: string | undefined };
+  server: { tnAppOrigin?: string | undefined; tnTrustedOrigins?: readonly string[] | undefined };
 }): void {
   const origin = req.headers.origin;
   const appOrigin = req.server.tnAppOrigin;
   if (typeof origin !== "string" || appOrigin === undefined) throw new AppError("ORIGIN_REJECTED");
   let parsed: string;
-  let expected: string;
   try {
     parsed = new URL(origin).origin;
-    expected = new URL(appOrigin).origin;
   } catch {
     throw new AppError("ORIGIN_REJECTED");
   }
-  if (parsed !== origin || parsed !== expected) throw new AppError("ORIGIN_REJECTED");
+  const allowed = new Set(req.server.tnTrustedOrigins ?? [appOrigin]);
+  allowed.add(appOrigin);
+  if (parsed !== origin || !allowed.has(parsed)) throw new AppError("ORIGIN_REJECTED");
 }
 
 function isAllowedContentType(req: FastifyRequest): boolean {
@@ -123,8 +126,9 @@ async function security(app: FastifyInstance, opts: SecurityOptions): Promise<vo
   const appCsp = buildAppCsp(opts);
   // Whenever production, even an API-only (webMode off) deployment.
   const sendHsts = opts.nodeEnv === "production";
-  // Read through the decorator, not the option: `startTestServer` rebinds it to the port-0 address.
+  const trustedOrigins = opts.trustedOrigins ? [...new Set([opts.appOrigin, ...opts.trustedOrigins])] : [opts.appOrigin];
   app.decorate("tnAppOrigin", opts.appOrigin);
+  app.decorate("tnTrustedOrigins", trustedOrigins);
 
   app.addHook("onRequest", async (req) => {
     if (MUTATION_SAFE_METHODS.has(req.method.toUpperCase())) return;
@@ -132,7 +136,11 @@ async function security(app: FastifyInstance, opts: SecurityOptions): Promise<vo
     // Per-route opt-out (OAuth register/token): MCP clients send no Origin. A present Origin must still match.
     const optOut = req.routeOptions.config?.allowMissingOrigin === true;
     const origin = req.headers.origin;
-    if (!(optOut && origin === undefined) && origin !== app.tnAppOrigin) throw new AppError("ORIGIN_REJECTED");
+    const allowed = new Set(app.tnTrustedOrigins);
+    allowed.add(app.tnAppOrigin);
+    if (!(optOut && origin === undefined) && (typeof origin !== "string" || !allowed.has(origin))) {
+      throw new AppError("ORIGIN_REJECTED");
+    }
     if (!isAllowedContentType(req)) throw new AppError("UNSUPPORTED_MEDIA_TYPE");
   });
 

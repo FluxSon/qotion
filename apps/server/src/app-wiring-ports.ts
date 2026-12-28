@@ -54,6 +54,10 @@ export function createPorts(deps: AppDeps, log: PortsLog, testMod: TestRoutesMod
       createAuth({
         db,
         appUrl: env.appUrl,
+        betterAuthUrl: env.betterAuthUrl,
+        trustedOrigins: env.trustedOrigins,
+        allowPublicSignup: env.allowPublicSignup || env.signupMode.kind === "open",
+        enableRateLimit: env.nodeEnv !== "test" && !env.testAuth.enabled,
         secret: env.betterAuthSecret,
         isProduction: env.nodeEnv === "production",
         google: env.google,

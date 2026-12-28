@@ -11,6 +11,9 @@ export type SignupMode =
 
 export const authEnvFields = {
   BETTER_AUTH_SECRET: optional(z.string().min(1)),
+  BETTER_AUTH_URL: optional(z.url({ protocol: /^https?$/ })),
+  TRUSTED_ORIGINS: optional(z.string().min(1)),
+  ALLOW_PUBLIC_SIGNUP: optional(z.enum(["0", "1", "true", "false"])),
   INVITE_SECRET: optional(z.string().min(1)),
   GOOGLE_CLIENT_ID: optional(z.string().min(1)),
   GOOGLE_CLIENT_SECRET: optional(z.string().min(1)),
@@ -31,6 +34,31 @@ function parseSignupMode(raw: string | undefined): SignupMode | null {
     domains.push(trimmed);
   }
   return domains.length > 0 ? { kind: "domains", domains } : null;
+}
+
+export function resolveTrustedOrigins(opts: {
+  appUrl: string;
+  betterAuthUrl: string;
+  raw: string | undefined;
+  errors: Set<string>;
+}): string[] {
+  const out = new Set<string>([new URL(opts.appUrl).origin, new URL(opts.betterAuthUrl).origin]);
+  if (opts.raw === undefined) return [...out];
+  for (const part of opts.raw.split(",")) {
+    const trimmed = part.trim();
+    if (trimmed.length === 0) continue;
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        opts.errors.add("TRUSTED_ORIGINS");
+        continue;
+      }
+      out.add(parsed.origin);
+    } catch {
+      opts.errors.add("TRUSTED_ORIGINS");
+    }
+  }
+  return [...out];
 }
 
 export function resolveSecret(opts: {
@@ -66,9 +94,17 @@ export function resolveGoogle(s: AuthSource, errors: Set<string>): { clientId: s
   return { clientId: s.GOOGLE_CLIENT_ID ?? "", clientSecret: s.GOOGLE_CLIENT_SECRET ?? "" };
 }
 
-export function resolveSignupMode(raw: string | undefined, errors: Set<string>): SignupMode {
-  const mode = parseSignupMode(raw);
-  if (mode !== null) return mode;
-  errors.add("SIGNUP_MODE");
-  return { kind: "open" };
+export function resolveSignupMode(
+  raw: string | undefined,
+  allowPublicSignup: string | undefined,
+  errors: Set<string>,
+): SignupMode {
+  if (raw !== undefined) {
+    const mode = parseSignupMode(raw);
+    if (mode !== null) return mode;
+    errors.add("SIGNUP_MODE");
+    return { kind: "invite-only" };
+  }
+  if (allowPublicSignup === "1" || allowPublicSignup === "true") return { kind: "open" };
+  return { kind: "invite-only" };
 }
