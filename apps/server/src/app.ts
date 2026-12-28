@@ -20,7 +20,7 @@ import { rateLimitPlugin, type RateLimitPluginOptions } from "./http/rate-limit.
 import { inlineScriptHashes, securityPlugin, type SecurityOptions } from "./http/security.ts";
 import { readIndexHtml, webPlugin, type WebOptions } from "./http/web.ts";
 import { newId, systemClock } from "./ids.ts";
-import { createProfileService, getUsersByIds, identityRoutes } from "./modules/identity/index.ts";
+import { createPasskeyService, createProfileService, getUsersByIds, identityRoutes } from "./modules/identity/index.ts";
 import {
   createInvitationInbox, createInvitationService, createManageService, createPrefsService, createSendInviteEmailHandler,
   hasPendingInviteForEmail, invitationsPlugin, manageWorkspacesPlugin, prefsRoutes, renderInviteEmail,
@@ -165,7 +165,8 @@ async function registerHttp(
   await app.register(ctxPlugin, { auth: ports.auth, newId, clock: systemClock });
   await app.register(healthPlugin, { ready: () => isReady(db) });
   await app.register(metaPlugin, { version: env.version, capabilities: ports.auth.capabilities });
-  await app.register(identityRoutes({ auth: ports.auth, profile: createProfileService({ db }) }));
+  const passkeys = createPasskeyService({ db, google: ports.auth.capabilities.google });
+  await app.register(identityRoutes({ auth: ports.auth, profile: createProfileService({ db }), passkeys }));
   await app.register(workspacesRoutes({ service, access }));
   await app.register(prefsRoutes, { service: prefs });
   await members.register();

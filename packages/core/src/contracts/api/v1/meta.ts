@@ -10,6 +10,7 @@ export const Meta = z
       google: z.boolean(),
       testAuth: z.boolean(),
       mcp: z.boolean().optional(),
+      passkey: z.boolean().optional(),
     }),
   })
   .meta({

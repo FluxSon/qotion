@@ -145,7 +145,7 @@ export async function runSignInTest(ctx: StoreContext, email: string, name: stri
   return { accountIndex: res.accountIndex, created: res.created, personalSlug, landingSlug };
 }
 
-export async function runFinishGoogle(
+export async function runFinishSignIn(
   ctx: StoreContext,
   input: { next: string | null; isNew: boolean },
 ): Promise<string | null> {

@@ -5,6 +5,8 @@ import { migrateToHead } from "./db/migrate.ts";
 import { loadEnv } from "./env.ts";
 import { loggerOptions } from "./http/logging.ts";
 import { DEFAULT_WEB_ROOT } from "./http/web.ts";
+import { systemClock } from "./ids.ts";
+import { firstAccountLink } from "./modules/identity/index.ts";
 
 // Boot: env → pool → migrations (advisory lock, refuses a newer DB) → Fastify → listen.
 async function main(): Promise<void> {
@@ -38,6 +40,8 @@ async function main(): Promise<void> {
   process.once("SIGTERM", () => void stop());
 
   await app.listen({ host: env.host, port: env.port });
+  const setupLink = await firstAccountLink({ env, db, now: systemClock.now });
+  if (setupLink !== null) app.log.warn(`No accounts yet. Open this link within one hour to create the first one: ${setupLink}`);
 }
 
 main().catch((err: unknown) => {
