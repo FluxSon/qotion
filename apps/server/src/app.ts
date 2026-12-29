@@ -165,7 +165,7 @@ async function registerHttp(
   await app.register(ctxPlugin, { auth: ports.auth, newId, clock: systemClock });
   await app.register(healthPlugin, { ready: () => isReady(db) });
   await app.register(metaPlugin, { version: env.version, capabilities: ports.auth.capabilities });
-  const passkeys = createPasskeyService({ db, google: ports.auth.capabilities.google });
+  const passkeys = createPasskeyService({ db, auth: ports.auth });
   const setup = createSetupService({ db, auth: ports.auth, now: systemClock.now });
   await app.register(identityRoutes({ auth: ports.auth, profile: createProfileService({ db }), passkeys, setup }));
   await app.register(workspacesRoutes({ service, access }));

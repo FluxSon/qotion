@@ -15,6 +15,7 @@ export const auth = betterAuth({
     multiSession(),
     jwt(),
     passkey(),
+    { id: "passkey-host", schema: { passkey: { fields: { rpId: { type: "string", required: true } } } } },
     // @ts-expect-error -- upstream @better-auth/mcp 1.7.29 init() return type mismatch with BetterAuthPlugin
     mcp({
       loginPage: "/sign-in",

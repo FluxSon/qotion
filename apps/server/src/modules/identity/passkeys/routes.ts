@@ -31,7 +31,13 @@ export const EXAMPLE_CREATION: PasskeyCreationOptions = {
   challenge: EXAMPLE_CHALLENGE,
   pubKeyCredParams: [{ type: "public-key", alg: -7 }],
 };
-const EXAMPLE_PASSKEY = { id: "01950000-0000-7000-8000-0000000000c1", name: "Apple Passwords", createdAt: "2026-01-05T09:00:00.000Z" };
+const EXAMPLE_PASSKEY = {
+  id: "01950000-0000-7000-8000-0000000000c1",
+  name: "Apple Passwords",
+  createdAt: "2026-01-05T09:00:00.000Z",
+  host: "notes.example.com",
+  usable: true,
+};
 
 const EmptyRequest = z.strictObject({}).meta({ id: "StartPasskeyRequest", description: "Empty JSON object", examples: [{}] });
 
@@ -141,7 +147,7 @@ function manageRoutes(app: FastifyInstance, passkeys: PasskeyService): void {
       schema: routeSchema({
         operationId: "listPasskeys",
         summary: "List the signed-in user's passkeys",
-        description: "Returns the pinned account's passkeys, oldest first. Keys and credential ids are not included.",
+        description: "Returns the pinned account's passkeys, oldest first, also those made for another host name. Keys and credential ids are not included.",
         tags: ["me"],
         auth: "session",
         response: { status: 200, schema: PasskeyList, description: "Passkeys (may be empty)", example: { items: [EXAMPLE_PASSKEY] } },
@@ -176,7 +182,7 @@ function manageRoutes(app: FastifyInstance, passkeys: PasskeyService): void {
         summary: "Remove a passkey",
         description:
           "Deletes the passkey, so it no longer signs in; sessions already open stay open. LAST_SIGN_IN_METHOD when the " +
-          "user has no other passkey and no Google sign-in on this server.",
+          "user would have no passkey that works on this server and no Google sign-in.",
         tags: ["me"],
         auth: "session",
         method: "DELETE",

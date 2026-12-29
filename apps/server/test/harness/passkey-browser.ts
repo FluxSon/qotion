@@ -2,6 +2,7 @@ import {
   AccountsResponse,
   ApiError,
   PasskeyCreationOptions,
+  PasskeyList,
   PasskeyRequestOptions,
   type DeviceAccount,
   type PasskeyAttestation,
@@ -26,6 +27,7 @@ export interface TestBrowser {
   finishSetup(token: string, response: PasskeyAttestation, account?: SetupAccount): Promise<LightMyRequestResponse>;
   setup(token: string, passkey: TestPasskey, account?: SetupAccount): Promise<LightMyRequestResponse>;
   addPasskey(as: DeviceAccount, passkey: TestPasskey): Promise<LightMyRequestResponse>;
+  removePasskey(as: DeviceAccount, id: string | undefined): Promise<LightMyRequestResponse>;
 }
 
 export function createTestBrowser(app: FastifyInstance, origin: string, jar: Jar = createJar()): TestBrowser {
@@ -68,8 +70,13 @@ export function createTestBrowser(app: FastifyInstance, origin: string, jar: Jar
       const start = await browser.send("POST /api/v1/me/passkeys/options", {}, as);
       return browser.send("POST /api/v1/me/passkeys", { response: passkey.create(challengeOf(start)) }, as);
     },
+    removePasskey: (as, id) => browser.send(`DELETE /api/v1/me/passkeys/${id}`, {}, as),
   };
   return browser;
+}
+
+export async function passkeyIds(browser: TestBrowser, as: DeviceAccount): Promise<string[]> {
+  return PasskeyList.parse((await browser.send("GET /api/v1/me/passkeys", undefined, as)).json()).items.map((p) => p.id);
 }
 
 export function challengeOf(res: LightMyRequestResponse): string {

@@ -1439,7 +1439,7 @@
         "tags": [
           "me"
         ],
-        "description": "Returns the pinned account's passkeys, oldest first. Keys and credential ids are not included.",
+        "description": "Returns the pinned account's passkeys, oldest first, also those made for another host name. Keys and credential ids are not included.",
         "parameters": [
           {
             "schema": {
@@ -1478,7 +1478,9 @@
                     {
                       "id": "01950000-0000-7000-8000-0000000000c1",
                       "name": "Apple Passwords",
-                      "createdAt": "2026-01-05T09:00:00.000Z"
+                      "createdAt": "2026-01-05T09:00:00.000Z",
+                      "host": "notes.example.com",
+                      "usable": true
                     }
                   ]
                 }
@@ -1600,7 +1602,9 @@
                 "example": {
                   "id": "01950000-0000-7000-8000-0000000000c1",
                   "name": "Apple Passwords",
-                  "createdAt": "2026-01-05T09:00:00.000Z"
+                  "createdAt": "2026-01-05T09:00:00.000Z",
+                  "host": "notes.example.com",
+                  "usable": true
                 }
               }
             }
@@ -1703,7 +1707,7 @@
         "tags": [
           "me"
         ],
-        "description": "Deletes the passkey, so it no longer signs in; sessions already open stay open. LAST_SIGN_IN_METHOD when the user has no other passkey and no Google sign-in on this server.",
+        "description": "Deletes the passkey, so it no longer signs in; sessions already open stay open. LAST_SIGN_IN_METHOD when the user would have no passkey that works on this server and no Google sign-in.",
         "parameters": [
           {
             "schema": {
@@ -24564,12 +24568,22 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "host": {
+            "type": "string",
+            "description": "The host name the passkey was created for, the only one it works on"
+          },
+          "usable": {
+            "type": "boolean",
+            "description": "Whether that is this server's host name now"
           }
         },
         "required": [
           "id",
           "name",
-          "createdAt"
+          "createdAt",
+          "host",
+          "usable"
         ],
         "additionalProperties": false,
         "description": "One passkey of the signed-in user",
@@ -24577,7 +24591,9 @@
           {
             "id": "01950000-0000-7000-8000-0000000000c1",
             "name": "Apple Passwords",
-            "createdAt": "2026-01-05T09:00:00.000Z"
+            "createdAt": "2026-01-05T09:00:00.000Z",
+            "host": "notes.example.com",
+            "usable": true
           }
         ]
       },
@@ -24602,7 +24618,9 @@
               {
                 "id": "01950000-0000-7000-8000-0000000000c1",
                 "name": "Apple Passwords",
-                "createdAt": "2026-01-05T09:00:00.000Z"
+                "createdAt": "2026-01-05T09:00:00.000Z",
+                "host": "notes.example.com",
+                "usable": true
               }
             ]
           }

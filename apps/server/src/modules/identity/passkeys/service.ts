@@ -1,34 +1,46 @@
 import type { Passkey, PasskeyId, UserId } from "@tn/core/contracts";
 import type { Db } from "../../../db/client.ts";
-import { runInTx } from "../../../db/tx.ts";
+import { runInTx, type WriteTx } from "../../../db/tx.ts";
 import { AppError } from "../../../errors.ts";
-import { deletePasskey, hasGoogleAccount, listPasskeys, lockUser, renamePasskey } from "./repo.ts";
+import type { Auth } from "../../../infra/auth/port.ts";
+import { deletePasskey, hasGoogleAccount, listPasskeys, lockUser, renamePasskey, type StoredPasskey } from "./repo.ts";
 
 export interface PasskeyDeps {
   db: Db;
-  /** Whether this server offers Google sign-in: without it a linked Google account opens nothing */
-  google: boolean;
+  auth: Pick<Auth, "passkeys" | "capabilities">;
 }
 
 /** The signed-in user's own passkeys. Callers verify the session first */
-export function createPasskeyService(deps: PasskeyDeps) {
+export function createPasskeyService({ db, auth }: PasskeyDeps) {
+  const isUsable = (passkey: StoredPasskey): boolean => passkey.host === auth.passkeys?.rpId;
+  const toPasskey = (passkey: StoredPasskey): Passkey => ({
+    ...passkey,
+    createdAt: passkey.createdAt.toISOString(),
+    usable: isUsable(passkey),
+  });
+
+  /** Refuses to leave the user without a way to sign in on this server as it is set up now */
+  async function assertWayIn(conn: WriteTx, userId: UserId, remaining: StoredPasskey[]): Promise<void> {
+    if (remaining.some(isUsable)) return;
+    // Without Google sign-in on this server, a linked Google account opens nothing
+    if (auth.capabilities.google && (await hasGoogleAccount(conn, userId))) return;
+    throw new AppError("LAST_SIGN_IN_METHOD");
+  }
+
   return {
-    list: (userId: UserId): Promise<Passkey[]> => listPasskeys(deps.db, userId),
+    list: async (userId: UserId): Promise<Passkey[]> => (await listPasskeys(db, userId)).map(toPasskey),
 
     async rename(userId: UserId, change: { id: PasskeyId; name: string }): Promise<Passkey> {
-      const renamed = await renamePasskey(deps.db, userId, change);
+      const renamed = await renamePasskey(db, userId, change);
       if (renamed === null) throw new AppError("NOT_FOUND");
-      return renamed;
+      return toPasskey(renamed);
     },
 
-    /** Refuses with LAST_SIGN_IN_METHOD when nothing else would let the user back in */
     async remove(userId: UserId, id: PasskeyId): Promise<void> {
-      await runInTx(deps.db.pool, async (tx) => {
+      await runInTx(db.pool, async (tx) => {
         await lockUser(tx, userId);
         if (!(await deletePasskey(tx, userId, id))) throw new AppError("NOT_FOUND");
-        if ((await listPasskeys(tx, userId)).length > 0) return;
-        if (deps.google && (await hasGoogleAccount(tx, userId))) return;
-        throw new AppError("LAST_SIGN_IN_METHOD");
+        await assertWayIn(tx, userId, await listPasskeys(tx, userId));
       });
     },
   };

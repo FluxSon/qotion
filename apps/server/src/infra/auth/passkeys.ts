@@ -1,6 +1,6 @@
 import { getAuthenticatorName, passkey } from "@better-auth/passkey";
 import { MAX_DEVICE_ACCOUNTS, PasskeyCreationOptions, PasskeyRequestOptions, type SetupAccount } from "@tn/core/contracts";
-import { betterAuth, type BetterAuthOptions } from "better-auth";
+import { betterAuth, type BetterAuthOptions, type BetterAuthPlugin } from "better-auth";
 import { APIError, isAPIError } from "better-auth/api";
 import { multiSession } from "better-auth/plugins";
 import type { Db } from "../../db/client.ts";
@@ -42,6 +42,7 @@ const forSetup = (linkId: string, owner: SetupOwner): Registration => ({
 
 export function createPasskeys(deps: PasskeyDeps): AuthPasskeys {
   const { orm } = deps.db;
+  const rpId = new URL(deps.appUrl).hostname;
   const shared = passkeyAuth(deps, deps.baseConfig(orm));
   const ceremonyHeaders = (headers: Headers): Headers => {
     const scoped = new Headers(headers);
@@ -57,6 +58,7 @@ export function createPasskeys(deps: PasskeyDeps): AuthPasskeys {
   }
 
   return {
+    rpId,
 
     async startSignIn(headers) {
       const res = await shared.api.generatePasskeyAuthenticationOptions({ headers: ceremonyHeaders(headers), returnHeaders: true });
@@ -117,8 +119,15 @@ function passkeyAuth(deps: PasskeyDeps, config: BetterAuthOptions, { registratio
         ...(registration === undefined ? {} : { registration: registrationOptions(registration) }),
         ...(onVerified === undefined ? {} : { authentication: { afterVerification: onVerified } }),
       }),
+      passkeyHost(hostname),
     ],
   });
+}
+
+/** Stores the host name next to every new passkey, which Better Auth doesn't */
+function passkeyHost(rpId: string): BetterAuthPlugin {
+  const field = { type: "string", required: true, input: false, defaultValue: () => rpId } as const;
+  return { id: "passkey-host", schema: { passkey: { fields: { rpId: field } } } };
 }
 
 interface VerifiedRegistration {

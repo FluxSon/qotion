@@ -102,6 +102,8 @@ export const passkey = pgTable(
     transports: text("transports"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     aaguid: text("aaguid"),
+    // Better Auth has no such field; `passkeyHost` in infra/auth fills it in
+    rpId: text("rp_id").notNull(),
   },
   (table) => [index("passkey_userId_idx").on(table.userId)],
 );
