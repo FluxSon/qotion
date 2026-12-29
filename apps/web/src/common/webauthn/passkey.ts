@@ -16,7 +16,7 @@ export async function createPasskey(getOptions: () => Promise<PasskeyCreationOpt
   try {
     return await startRegistration({ optionsJSON });
   } catch (err) {
-    throw new PasskeyError(createFailure(err), err);
+    throw new PasskeyError(createFailure(err, (optionsJSON.excludeCredentials ?? []).length > 0), err);
   }
 }
 
@@ -51,7 +51,7 @@ function assertSupported(): void {
   if (!browserSupportsWebAuthn()) throw new PasskeyError("This browser can't use passkeys. Update it, or open Qotion in another one.");
 }
 
-function createFailure(err: unknown): string {
+function createFailure(err: unknown, hasPasskey: boolean): string {
   if (isNotAllowed(err)) return "No passkey was created. It was cancelled or took too long. Please try again.";
   switch (err instanceof WebAuthnError ? err.code : null) {
     case "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED":
@@ -60,7 +60,10 @@ function createFailure(err: unknown): string {
     case "ERROR_AUTHENTICATOR_MISSING_USER_VERIFICATION_SUPPORT":
       return "This device can't keep a passkey protected by a fingerprint, face or PIN. Try another device.";
     default:
-      return "Your device couldn't create the passkey. Please try again.";
+      // An iPhone that has it through iCloud Keychain gives no reason
+      return hasPasskey
+        ? "The passkey couldn't be created. A phone that shares its passwords with this device may already have your passkey."
+        : "Your device couldn't create the passkey. Please try again.";
   }
 }
 
