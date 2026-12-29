@@ -128,7 +128,8 @@ Exceptions (exact name + licence + scope), each with a reason in the script:
 ## Auth and workspace dependencies
 
 Exact versions, newest older than `minimumReleaseAge` at install time. `apps/server` prod: `better-auth` 1.7.29,
-`@better-auth/oauth-provider` 1.7.29, `@better-auth/mcp` 1.7.29, `@better-auth/passkey` 1.7.29, `pg-boss` 12.40.1, `nodemailer` 10.6.2,
+`@better-auth/oauth-provider` 1.7.29, `@better-auth/mcp` 1.7.29, `@better-auth/passkey` 1.7.29, `@simplewebauthn/server` 13.3.3 (the server half of that plugin, already in the lockfile
+through it; `infra/auth/` calls it for a passkey check that opens no session), `pg-boss` 12.40.1, `nodemailer` 10.6.2,
 `@fastify/rate-limit` 11.3.0. Dev: `@better-auth/cli` 1.4.21 (deprecated upstream but the only CLI release line
 for `auth:schema`), `@types/nodemailer` 8.0.2, `esbuild` 0.28.2, `yaml` 2.9.1. `apps/web`: `@simplewebauthn/browser` 13.3.0 (the browser half of the passkey plugin, already in the lockfile through it;
 only `common/webauthn/` imports it).
