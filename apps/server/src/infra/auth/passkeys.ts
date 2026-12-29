@@ -25,6 +25,12 @@ interface Registration {
   purpose: string;
 }
 
+interface Ceremony {
+  registration?: Registration;
+  /** Runs once the passkey's answer has passed every check */
+  onVerified?: () => void;
+}
+
 const forUser = (user: AuthUser): Registration => ({ userId: user.id, email: user.email, name: user.name, purpose: `user:${user.id}` });
 
 const forSetup = (linkId: string, owner: SetupOwner): Registration => ({
@@ -44,7 +50,7 @@ export function createPasskeys(deps: PasskeyDeps): AuthPasskeys {
   };
 
   async function startRegistration(headers: Headers, registration: Registration) {
-    const auth = passkeyAuth(deps, deps.baseConfig(orm), registration);
+    const auth = passkeyAuth(deps, deps.baseConfig(orm), { registration });
     const query = { context: registration.purpose };
     const res = await auth.api.generatePasskeyRegistrationOptions({ headers: ceremonyHeaders(headers), query, returnHeaders: true });
     return { options: PasskeyCreationOptions.parse(res.response), setCookie: res.headers };
@@ -58,15 +64,22 @@ export function createPasskeys(deps: PasskeyDeps): AuthPasskeys {
     },
 
     async finishSignIn(headers, response) {
+      let verified = false;
+      const auth = passkeyAuth(deps, deps.baseConfig(orm), { onVerified: () => (verified = true) });
       const body = { response: { ...response, clientExtensionResults: {} } };
-      const call = shared.api.verifyPasskeyAuthentication({ headers: ceremonyHeaders(headers), body, returnHeaders: true });
-      return (await call.catch(rejectPasskey)).headers;
+      const call = auth.api.verifyPasskeyAuthentication({ headers: ceremonyHeaders(headers), body, returnHeaders: true });
+      const res = await call.catch((err: unknown) => {
+        // Better Auth reports whatever breaks after this point as the same 400 as a bad signature
+        if (verified) throw new Error("Passkey sign-in failed after the passkey was accepted", { cause: err });
+        return rejectPasskey(err);
+      });
+      return res.headers;
     },
 
     startAdd: (headers, user) => startRegistration(headers, forUser(user)),
 
     async finishAdd(headers, user, response) {
-      const auth = passkeyAuth(deps, deps.baseConfig(orm), forUser(user));
+      const auth = passkeyAuth(deps, deps.baseConfig(orm), { registration: forUser(user) });
       await auth.api.verifyPasskeyRegistration({ headers: ceremonyHeaders(headers), body: { response } }).catch(rejectPasskey);
     },
 
@@ -77,7 +90,7 @@ export function createPasskeys(deps: PasskeyDeps): AuthPasskeys {
         const owner = await claim({ orm: tx });
         const config = deps.baseConfig(tx);
         const user = "id" in owner ? owner : await createFirstUser(config, owner);
-        const auth = passkeyAuth(deps, config, forSetup(linkId, user));
+        const auth = passkeyAuth(deps, config, { registration: forSetup(linkId, user) });
         const body = { response, createSession: true };
         const res = await auth.api.verifyPasskeyRegistration({ headers: ceremonyHeaders(headers), body, returnHeaders: true }).catch(rejectPasskey);
         return { setCookie: res.headers, user, created: !("id" in owner) };
@@ -89,7 +102,7 @@ export function createPasskeys(deps: PasskeyDeps): AuthPasskeys {
 }
 
 /** One instance per ceremony: the options carry who it is for, and `config` which transaction it writes in */
-function passkeyAuth(deps: PasskeyDeps, config: BetterAuthOptions, registration?: Registration) {
+function passkeyAuth(deps: PasskeyDeps, config: BetterAuthOptions, { registration, onVerified }: Ceremony = {}) {
   const { origin, hostname } = new URL(deps.appUrl);
   return betterAuth({
     ...config,
@@ -102,9 +115,16 @@ function passkeyAuth(deps: PasskeyDeps, config: BetterAuthOptions, registration?
         authenticatorSelection: { residentKey: "required", userVerification: "required" },
         advanced: { webAuthnChallengeCookie: PASSKEY_CHALLENGE_COOKIE },
         ...(registration === undefined ? {} : { registration: registrationOptions(registration) }),
+        ...(onVerified === undefined ? {} : { authentication: { afterVerification: onVerified } }),
       }),
     ],
   });
+}
+
+interface VerifiedRegistration {
+  ctx: { context: { adapter: { findOne(query: { model: string; where: { field: string; value: string }[] }): Promise<unknown> } } };
+  context?: string | null;
+  verification: { registrationInfo?: { aaguid: string; credential: { id: string } } };
 }
 
 function registrationOptions({ userId, email, name, purpose }: Registration) {
@@ -112,9 +132,13 @@ function registrationOptions({ userId, email, name, purpose }: Registration) {
     // The caller has checked the session or the setup link; Better Auth sees neither
     requireSession: false,
     resolveUser: () => ({ id: userId, name: email, displayName: name }),
-    afterVerification: (done: { context?: string | null; verification: { registrationInfo?: { aaguid: string } } }) => {
-      if (done.context !== purpose) throw new APIError("BAD_REQUEST", { code: "WRONG_PURPOSE" });
-      return { userId, name: getAuthenticatorName(done.verification.registrationInfo?.aaguid) ?? "Passkey" };
+    afterVerification: async ({ ctx, context, verification: { registrationInfo } }: VerifiedRegistration) => {
+      if (context !== purpose) throw new APIError("BAD_REQUEST", { code: "WRONG_PURPOSE" });
+      // The unique index would refuse it too, but as a server error
+      const where = [{ field: "credentialID", value: registrationInfo?.credential.id ?? "" }];
+      const taken = await ctx.context.adapter.findOne({ model: "passkey", where });
+      if (taken !== null) throw new APIError("BAD_REQUEST", { code: "CREDENTIAL_TAKEN" });
+      return { userId, name: getAuthenticatorName(registrationInfo?.aaguid) ?? "Passkey" };
     },
   };
 }
@@ -125,7 +149,8 @@ async function createFirstUser(config: BetterAuthOptions, account: SetupAccount)
   return toAuthUser(await internalAdapter.createUser({ ...account, emailVerified: false }, { method: "passkey" }));
 }
 
+/** Only for a refused passkey; what broke on our side stays a server error */
 function rejectPasskey(err: unknown): never {
-  if (!isAPIError(err)) throw err;
+  if (!isAPIError(err) || err.statusCode >= 500) throw err;
   throw new AppError(err.body?.code === "PASSKEY_NOT_FOUND" ? "PASSKEY_UNKNOWN" : "PASSKEY_REJECTED");
 }
