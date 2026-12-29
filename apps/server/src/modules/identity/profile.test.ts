@@ -45,7 +45,7 @@ function makeApp(auth: Auth): Promise<FastifyInstance> {
             hmr: null,
           });
           await app.register(ctxPlugin, { auth, newId });
-          await app.register(identityRoutes({ auth, profile: createProfileService({ db }), passkeys: createPasskeyService({ db, google: false }), setup: createSetupService({ db, auth, now: () => new Date() }) }));
+          await app.register(identityRoutes({ auth, profile: createProfileService({ db }), passkeys: createPasskeyService({ db, auth }), setup: createSetupService({ db, auth, now: () => new Date() }) }));
         },
       },
     ],

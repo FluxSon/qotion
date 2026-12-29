@@ -7,7 +7,7 @@ import { createPasskeysStore } from "./store.ts";
 
 const ADA = { account: 0, userId: UserId.parse("01950000-0000-7000-8000-000000000001") };
 const BEA = { account: 1, userId: UserId.parse("01950000-0000-7000-8000-000000000002") };
-const KEY: Passkey = { id: PasskeyId.parse("01950000-0000-7000-8000-0000000000c1"), name: "Laptop", createdAt: "2026-01-05T09:00:00.000Z" };
+const KEY: Passkey = { id: PasskeyId.parse("01950000-0000-7000-8000-0000000000c1"), name: "Laptop", createdAt: "2026-01-05T09:00:00.000Z", host: "localhost", usable: true };
 
 function fakeApi(overrides: Partial<PasskeysApi> = {}): PasskeysApi {
   return { list: async () => [KEY], add: async () => undefined, rename: async () => KEY, remove: async () => undefined, ...overrides };
@@ -27,7 +27,7 @@ describe("passkeys store", () => {
 
   it.each<[string, unknown, string]>([
     ["the browser's own reason", new PasskeyError("No passkey was created."), "No passkey was created."],
-    ["the last way in", new ApiError("LAST_SIGN_IN_METHOD", "x", { status: 409 }), "This is your only way to sign in. Add another passkey before you remove it."],
+    ["the last way in", new ApiError("LAST_SIGN_IN_METHOD", "x", { status: 409 }), "Nothing else would let you sign in here. Add another passkey before you remove this one."],
     ["anything else", new Error("boom"), "Couldn't remove the passkey. Try again."],
   ])("keeps the list and explains %s", async (_name, err, text) => {
     const store = createPasskeysStore(fakeApi({ remove: () => Promise.reject(err) }));

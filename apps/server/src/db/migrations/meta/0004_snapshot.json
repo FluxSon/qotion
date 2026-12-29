@@ -1,5 +1,5 @@
 {
-  "id": "ba56328a-26fd-4d86-ac4b-99ba9a90cc6c",
+  "id": "761c4310-67d0-4a64-b017-f660f24a45e8",
   "prevId": "330249ac-f4df-4486-9674-ac30ad29da82",
   "version": "7",
   "dialect": "postgresql",
@@ -3629,6 +3629,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "rp_id": {
+          "name": "rp_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
         }
       },
       "indexes": {

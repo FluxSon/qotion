@@ -58,7 +58,7 @@ export function PasskeysGroup({ account, userId }: { account: number; userId: Us
       {removing !== null ? (
         <ConfirmDialog
           title="Remove passkey?"
-          description={`"${removing.name}" will no longer sign you in. Devices that are signed in now stay signed in.`}
+          description={removalText(removing)}
           confirmLabel="Remove"
           danger
           onCancel={() => setRemoving(null)}
@@ -70,4 +70,9 @@ export function PasskeysGroup({ account, userId }: { account: number; userId: Us
       ) : null}
     </div>
   );
+}
+
+function removalText({ name, host, usable }: Passkey): string {
+  if (usable) return `"${name}" will no longer sign you in. Devices that are signed in now stay signed in.`;
+  return `"${name}" works only at ${host}, so nothing changes here. If this server moves back there, the passkey will no longer sign you in.`;
 }

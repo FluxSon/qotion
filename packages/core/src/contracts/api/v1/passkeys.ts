@@ -99,10 +99,18 @@ const EXAMPLE_PASSKEY = {
   id: "01950000-0000-7000-8000-0000000000c1",
   name: "Apple Passwords",
   createdAt: "2026-01-05T09:00:00.000Z",
+  host: "notes.example.com",
+  usable: true,
 };
 
 export const Passkey = z
-  .object({ id: PasskeyId, name: z.string(), createdAt: z.iso.datetime() })
+  .object({
+    id: PasskeyId,
+    name: z.string(),
+    createdAt: z.iso.datetime(),
+    host: z.string().describe("The host name the passkey was created for, the only one it works on"),
+    usable: z.boolean().describe("Whether that is this server's host name now"),
+  })
   .meta({ id: "Passkey", description: "One passkey of the signed-in user", examples: [EXAMPLE_PASSKEY] });
 export type Passkey = z.infer<typeof Passkey>;
 

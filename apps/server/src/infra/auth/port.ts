@@ -55,6 +55,8 @@ export interface FinishSetup {
 
 /** Every `start*` returns the options for the browser and the challenge cookie its `finish*` needs */
 export interface AuthPasskeys {
+  /** The host name every passkey made here belongs to; browsers offer them nowhere else */
+  readonly rpId: string;
   startSignIn(headers: Headers): Promise<{ options: PasskeyRequestOptions; setCookie: Headers }>;
   finishSignIn(headers: Headers, response: PasskeyAssertion): Promise<Headers>;
   startAdd(headers: Headers, user: AuthUser): Promise<{ options: PasskeyCreationOptions; setCookie: Headers }>;

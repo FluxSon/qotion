@@ -35,6 +35,12 @@
   line-height: 16px;
 }
 
+.passkeys__elsewhere {
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 16px;
+}
+
 .passkeys__edit {
   display: flex;
   flex: 1;

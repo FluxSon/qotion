@@ -10,6 +10,7 @@ CREATE TABLE "passkey" (
 	"transports" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"aaguid" text,
+	"rp_id" text NOT NULL,
 	CONSTRAINT "passkey_credential_id_unique" UNIQUE("credential_id")
 );
 --> statement-breakpoint

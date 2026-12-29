@@ -56,6 +56,7 @@ export function PasskeyRow({ passkey, disabled, onRename, onRemove }: PasskeyRow
       <div className="passkeys__info">
         <span className="passkeys__name">{passkey.name}</span>
         <span className="passkeys__meta">Added {new Date(passkey.createdAt).toLocaleDateString()}</span>
+        {passkey.usable ? null : <span className="passkeys__elsewhere">Works only at {passkey.host}, so it can&apos;t sign you in here</span>}
       </div>
       <button type="button" className="settings-btn" aria-label={`Rename ${passkey.name}`} disabled={disabled} onClick={() => setDraft(passkey.name)}>
         Rename

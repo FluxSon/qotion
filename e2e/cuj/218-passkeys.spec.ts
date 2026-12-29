@@ -26,7 +26,7 @@ test("add a passkey, keep the last one, sign out and sign in with it", async ({ 
 
   await page.getByRole("button", { name: "Remove Passkey" }).click();
   await page.getByRole("dialog", { name: "Remove passkey?" }).getByRole("button", { name: "Remove", exact: true }).click();
-  await expect(page.getByText("This is your only way to sign in.")).toBeVisible();
+  await expect(page.getByText("Nothing else would let you sign in here.")).toBeVisible();
 
   await context.clearCookies();
   await page.goto(`/u/0/w/${slug}`);

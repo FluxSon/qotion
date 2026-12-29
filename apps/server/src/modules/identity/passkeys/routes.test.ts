@@ -4,7 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildTestApp } from "../../../../test/harness/app.ts";
 import { closeTestDb, getTestDb } from "../../../../test/harness/db.ts";
-import { challengeOf, createTestBrowser, errorCodeOf, type TestBrowser } from "../../../../test/harness/passkey-browser.ts";
+import { challengeOf, createTestBrowser, errorCodeOf, passkeyIds, type TestBrowser } from "../../../../test/harness/passkey-browser.ts";
 import { newId } from "../../../ids.ts";
 import { account as accountTable } from "../tables.ts";
 import { seedUser } from "../test-helpers.ts";
@@ -40,10 +40,6 @@ async function signInTestUser(on: TestBrowser, label: string): Promise<DeviceAcc
   const newest = (await on.accounts()).at(-1);
   if (newest === undefined) throw new Error("not signed in");
   return newest;
-}
-
-async function passkeyIds(on: TestBrowser, as: DeviceAccount): Promise<string[]> {
-  return PasskeyList.parse((await on.send("GET /api/v1/me/passkeys", undefined, as)).json()).items.map((p) => p.id);
 }
 
 const linkGoogle = (userId: string) =>
@@ -176,8 +172,8 @@ describe("listPasskeys", () => {
     await browser.addPasskey(ada, browser.newPasskey());
     const res = await browser.send("GET /api/v1/me/passkeys", undefined, ada);
     const { items } = PasskeyList.parse(res.json());
-    expect(items).toEqual([{ id: items[0]?.id, name: "Passkey", createdAt: items[0]?.createdAt }]);
-    expect(res.json<{ items: object[] }>().items.map((item) => Object.keys(item).sort())).toEqual([["createdAt", "id", "name"]]);
+    expect(items).toEqual([{ id: items[0]?.id, name: "Passkey", createdAt: items[0]?.createdAt, host: "localhost", usable: true }]);
+    expect(res.json<{ items: object[] }>().items.map((item) => Object.keys(item).sort())).toEqual([["createdAt", "host", "id", "name", "usable"]]);
     expect(await passkeyIds(browser, bea)).toEqual([]);
   });
 });
@@ -200,7 +196,7 @@ describe("removePasskey", () => {
     await browser.addPasskey(ada, browser.newPasskey());
     await browser.addPasskey(ada, browser.newPasskey());
     const ids = await passkeyIds(browser, ada);
-    const results = await Promise.all(ids.map((id) => browser.send(`DELETE /api/v1/me/passkeys/${id}`, {}, ada)));
+    const results = await Promise.all(ids.map((id) => browser.removePasskey(ada, id)));
     expect(results.map((r) => r.statusCode).sort()).toEqual([204, 409]);
     expect(await passkeyIds(browser, ada)).toHaveLength(1);
   });
@@ -211,7 +207,7 @@ describe("removePasskey", () => {
     await browser.addPasskey(ada, browser.newPasskey());
     await browser.addPasskey(bea, browser.newPasskey());
     const [id] = await passkeyIds(browser, ada);
-    expect((await browser.send(`DELETE /api/v1/me/passkeys/${id}`, {}, bea)).statusCode).toBe(404);
+    expect((await browser.removePasskey(bea, id)).statusCode).toBe(404);
     expect(await passkeyIds(browser, ada)).toEqual([id]);
   });
 
@@ -220,10 +216,10 @@ describe("removePasskey", () => {
     await browser.addPasskey(ada, browser.newPasskey());
     await linkGoogle(ada.userId);
     const [id] = await passkeyIds(browser, ada);
-    const refused = await browser.send(`DELETE /api/v1/me/passkeys/${id}`, {}, ada);
+    const refused = await browser.removePasskey(ada, id);
     expect([refused.statusCode, errorCodeOf(refused)]).toEqual([409, "LAST_SIGN_IN_METHOD"]);
     const withGoogle = createTestBrowser(googleApp, ORIGIN, browser.jar);
-    expect((await withGoogle.send(`DELETE /api/v1/me/passkeys/${id}`, {}, ada)).statusCode).toBe(204);
+    expect((await withGoogle.removePasskey(ada, id)).statusCode).toBe(204);
   });
 });
 
