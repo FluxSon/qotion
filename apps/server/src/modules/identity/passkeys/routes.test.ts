@@ -229,21 +229,24 @@ describe("removePasskey", () => {
 
 describe("an unverified email", () => {
   /** Runs the whole Google flow, with Google's token endpoint answering for `email`; returns where the browser lands */
-  async function googleLanding(device: TestBrowser, email: string): Promise<string> {
+  async function googleLanding(device: TestBrowser, email: string, verified = true): Promise<string> {
     const start = await device.send("POST /api/v1/accounts/google", { next: "/" });
     const state = new URL(GoogleSignInResponse.parse(start.json()).url).searchParams.get("state");
-    const claims = { sub: newId(), email, email_verified: true, name: "Google Ada", iss: "https://accounts.google.com", aud: "fake-client-id" };
+    const claims = { sub: newId(), email, email_verified: verified, name: "Google Ada", iss: "https://accounts.google.com", aud: "fake-client-id" };
     const idToken = ["{}", JSON.stringify(claims), "x"].map((part) => Buffer.from(part).toString("base64url")).join(".");
     vi.stubGlobal("fetch", async () => Response.json({ access_token: "a", token_type: "Bearer", expires_in: 3600, id_token: idToken }));
     const res = await device.send(`GET /api/auth/callback/google?code=abc&state=${state}`);
     return String(res.headers["location"]);
   }
 
-  it("does not let a Google account with the same address into a passkey account", async () => {
+  it("does not let a Google account with the same address into a passkey account, and says why only to its owner", async () => {
     const taken = await seedUser(db, { email: `ada-${newId()}@example.com`, name: "Ada" });
     const device = createTestBrowser(googleApp, ORIGIN);
-    expect(await googleLanding(device, taken.email)).toBe("/sign-in?error=google");
+    expect(await googleLanding(device, taken.email)).toBe("/sign-in?error=google_email_taken");
     expect(await device.accounts()).toEqual([]);
+    // Google does not vouch for this one, so the person learns nothing about the address
+    expect(await googleLanding(device, taken.email, false)).toBe("/sign-in?error=google");
+    expect(await googleLanding(device, `free-${newId()}@example.com`, false)).toBe("/sign-in?error=google");
     expect(await googleLanding(device, `free-${newId()}@example.com`)).toMatch(/^\/sign-in\/done/);
   });
 });

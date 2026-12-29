@@ -217,7 +217,7 @@
         "tags": [
           "accounts"
         ],
-        "description": "Where Google sends the browser back. Creates the session cookie and redirects to /sign-in/done (new users add new=1). A device already holding 5 accounts redirects to /sign-in?error=account_limit and any other failure to /sign-in?error=google; no detail reaches the URL.",
+        "description": "Where Google sends the browser back. Creates the session cookie and redirects to /sign-in/done (new users add new=1). A device already holding 5 accounts redirects to /sign-in?error=account_limit, a verified Google email whose account here is not connected to Google to /sign-in?error=google_email_taken, and any other failure to /sign-in?error=google; no detail reaches the URL.",
         "parameters": [
           {
             "schema": {

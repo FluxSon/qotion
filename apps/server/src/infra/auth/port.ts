@@ -59,8 +59,11 @@ export interface AuthPasskeys {
   finishSetup(headers: Headers, input: SetupInput & { response: PasskeyAttestation }): Promise<Headers>;
 }
 
+/** The person owns this email at Google, and an account here has it without being connected to Google */
+export const GOOGLE_EMAIL_TAKEN = "google_email_taken";
+
 export interface Auth {
-  /** In-process; HTTP mounts only the Google callback. */
+  /** In-process; HTTP mounts only the Google callback, which redirects with `error=GOOGLE_EMAIL_TAKEN` for that one case. */
   handle(request: Request): Promise<Response>;
   /** createdAt asc, tie session id. */
   listAccounts(headers: Headers): Promise<DeviceAccount[]>;
