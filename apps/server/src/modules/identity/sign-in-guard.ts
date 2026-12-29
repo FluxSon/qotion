@@ -16,7 +16,7 @@ export async function assertDeviceHasRoom(auth: Auth, req: { headers: IncomingHt
   if (await deviceIsFull(auth, req)) throw new AppError("ACCOUNT_LIMIT");
 }
 
-export function requirePasskeys(auth: Auth): AuthPasskeys {
+export function requirePasskeys(auth: Pick<Auth, "passkeys">): AuthPasskeys {
   if (auth.passkeys === undefined) throw new AppError("NOT_FOUND");
   return auth.passkeys;
 }

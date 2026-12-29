@@ -14,6 +14,7 @@ import { testAuthPlugin } from "../../infra/auth/test-auth-plugin.ts";
 import { createJar, type Jar } from "../../infra/auth/test-jar.ts";
 import { identityRoutes } from "./routes.ts";
 import { createPasskeyService } from "./passkeys/service.ts";
+import { createSetupService } from "./setup/service.ts";
 import { createProfileService } from "./service.ts";
 
 const APP_URL = "http://localhost:4321";
@@ -48,7 +49,7 @@ function makeApp(auth: Auth, opts: { rateLimit?: boolean } = {}): Promise<Fastif
             hmr: null,
           });
           await app.register(ctxPlugin, { auth, newId });
-          await app.register(identityRoutes({ auth, profile: createProfileService({ db }), passkeys: createPasskeyService({ db, google: false }) }));
+          await app.register(identityRoutes({ auth, profile: createProfileService({ db }), passkeys: createPasskeyService({ db, google: false }), setup: createSetupService({ db, auth, now: () => new Date() }) }));
         },
       },
     ],

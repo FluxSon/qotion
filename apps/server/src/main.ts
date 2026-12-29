@@ -39,8 +39,9 @@ async function main(): Promise<void> {
   process.once("SIGINT", () => void stop());
   process.once("SIGTERM", () => void stop());
 
-  await app.listen({ host: env.host, port: env.port });
+  // Before listen: a database error here must stop the boot, not a server that already answers
   const setupLink = await firstAccountLink({ env, db, now: systemClock.now });
+  await app.listen({ host: env.host, port: env.port });
   if (setupLink !== null) app.log.warn(`No accounts yet. Open this link within one hour to create the first one: ${setupLink}`);
 }
 

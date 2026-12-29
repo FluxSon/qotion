@@ -18,12 +18,14 @@ import { pinnedAccount } from "./pinned.ts";
 import { profileRoutes } from "./profile/routes.ts";
 import type { ProfileService } from "./service.ts";
 import { setupRoutes } from "./setup/routes.ts";
+import type { SetupService } from "./setup/service.ts";
 import { AUTH_RATE_LIMIT, assertDeviceHasRoom, deviceIsFull } from "./sign-in-guard.ts";
 
 export interface IdentityRoutesOptions {
   auth: Auth;
   profile: ProfileService;
   passkeys: PasskeyService;
+  setup: SetupService;
 }
 
 const EXAMPLE_USER_ID = "01950000-0000-7000-8000-000000000001";
@@ -217,6 +219,6 @@ export function identityRoutes(opts: IdentityRoutesOptions): FastifyPluginAsync 
     signOutMeRoute(app, opts.auth);
     await app.register(profileRoutes({ auth: opts.auth, profile: opts.profile }));
     await app.register(passkeyRoutes({ auth: opts.auth, passkeys: opts.passkeys }));
-    await app.register(setupRoutes({ auth: opts.auth }));
+    await app.register(setupRoutes({ auth: opts.auth, setup: opts.setup }));
   };
 }

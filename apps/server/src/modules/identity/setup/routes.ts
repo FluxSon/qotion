@@ -5,9 +5,15 @@ import { routeSchema } from "../../../http/route-doc.ts";
 import type { Auth } from "../../../infra/auth/port.ts";
 import { copySetCookie, toWebHeaders } from "../http-adapters.ts";
 import { EXAMPLE_CREATION } from "../passkeys/routes.ts";
-import { AUTH_RATE_LIMIT, assertDeviceHasRoom, requirePasskeys } from "../sign-in-guard.ts";
+import { AUTH_RATE_LIMIT, assertDeviceHasRoom } from "../sign-in-guard.ts";
+import type { SetupService } from "./service.ts";
 
-function readLinkRoute(app: FastifyInstance, auth: Auth): void {
+export interface SetupRoutesOptions {
+  auth: Auth;
+  setup: SetupService;
+}
+
+function readLinkRoute(app: FastifyInstance, setup: SetupService): void {
   app.withTypeProvider<ZodTypeProvider>().post(
     "/api/v1/setup/link",
     {
@@ -26,13 +32,13 @@ function readLinkRoute(app: FastifyInstance, auth: Auth): void {
       }),
     },
     async (req) => {
-      const user = await requirePasskeys(auth).readSetupLink(req.body.token);
+      const user = await setup.read(req.body.token);
       return { user: user === null ? null : { name: user.name, email: user.email } };
     },
   );
 }
 
-function startSetupRoute(app: FastifyInstance, auth: Auth): void {
+function startSetupRoute(app: FastifyInstance, { auth, setup }: SetupRoutesOptions): void {
   app.withTypeProvider<ZodTypeProvider>().post(
     "/api/v1/setup/options",
     {
@@ -49,16 +55,15 @@ function startSetupRoute(app: FastifyInstance, auth: Auth): void {
       }),
     },
     async (req, reply) => {
-      const passkeys = requirePasskeys(auth);
       await assertDeviceHasRoom(auth, req);
-      const { options, setCookie } = await passkeys.startSetup(toWebHeaders(req.headers), req.body);
+      const { options, setCookie } = await setup.start(toWebHeaders(req.headers), req.body);
       copySetCookie(setCookie, reply);
       return options;
     },
   );
 }
 
-function finishSetupRoute(app: FastifyInstance, auth: Auth): void {
+function finishSetupRoute(app: FastifyInstance, { auth, setup }: SetupRoutesOptions): void {
   app.withTypeProvider<ZodTypeProvider>().post(
     "/api/v1/setup",
     {
@@ -77,18 +82,17 @@ function finishSetupRoute(app: FastifyInstance, auth: Auth): void {
       }),
     },
     async (req, reply) => {
-      const passkeys = requirePasskeys(auth);
       await assertDeviceHasRoom(auth, req);
-      copySetCookie(await passkeys.finishSetup(toWebHeaders(req.headers), req.body), reply);
+      copySetCookie(await setup.finish(toWebHeaders(req.headers), req.body), reply);
       return reply.code(204).send();
     },
   );
 }
 
-export function setupRoutes(opts: { auth: Auth }): FastifyPluginAsync {
+export function setupRoutes(opts: SetupRoutesOptions): FastifyPluginAsync {
   return async (app) => {
-    readLinkRoute(app, opts.auth);
-    startSetupRoute(app, opts.auth);
-    finishSetupRoute(app, opts.auth);
+    readLinkRoute(app, opts.setup);
+    startSetupRoute(app, opts);
+    finishSetupRoute(app, opts);
   };
 }
