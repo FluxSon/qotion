@@ -43,6 +43,7 @@ const SERVER_TEXT: Readonly<Record<string, string>> = {
   PASSKEY_UNKNOWN: "This server doesn't have that passkey. It may have been removed. Try another one.",
   PASSKEY_REJECTED: "The passkey check failed or took too long. Please try again.",
   ORIGIN_REJECTED: "Passkeys only work at this server's own address, the one set as APP_URL. Open Qotion there.",
+  PASSKEY_CONFIRM_REQUIRED: "Your passkeys changed in another window. Please try again.",
   LAST_SIGN_IN_METHOD: "Nothing else would let you sign in here. Add another passkey before you remove this one.",
 };
 

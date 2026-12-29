@@ -129,6 +129,15 @@ describe("finishPasskeySignIn", () => {
   });
 });
 
+describe("confirmPasskeyChange", () => {
+  it("needs a signed-in account, and one that has a passkey", async () => {
+    const change = { action: "add" };
+    expect(errorCodeOf(await browser.send("POST /api/v1/me/passkeys/confirm", { change }))).toBe("ACCOUNT_REQUIRED");
+    const ada = await signInTestUser(browser, "ada");
+    expect((await browser.send("POST /api/v1/me/passkeys/confirm", { change }, ada)).statusCode).toBe(404);
+  });
+});
+
 describe("startAddPasskey", () => {
   it("names the pinned account, not the one that signed in last", async () => {
     const ada = await signInTestUser(browser, "ada");
@@ -193,12 +202,17 @@ describe("renamePasskey", () => {
 describe("removePasskey", () => {
   it("keeps the last way in, also when two removals run at once", async () => {
     const ada = await signInTestUser(browser, "ada");
-    await browser.addPasskey(ada, browser.newPasskey());
-    await browser.addPasskey(ada, browser.newPasskey());
+    const [first, second] = [browser.newPasskey(), browser.newPasskey()];
+    await browser.addPasskey(ada, first);
+    await browser.addPasskey(ada, second, first);
     const ids = await passkeyIds(browser, ada);
-    const results = await Promise.all(ids.map((id) => browser.removePasskey(ada, id)));
+    const results = await Promise.all(ids.map((id) => browser.removePasskey(ada, id, first)));
     expect(results.map((r) => r.statusCode).sort()).toEqual([204, 409]);
-    expect(await passkeyIds(browser, ada)).toHaveLength(1);
+    const [last, ...rest] = await passkeyIds(browser, ada);
+    expect(rest).toEqual([]);
+    // Refused before the browser is asked for a passkey
+    const change = { action: "remove", passkeyId: last };
+    expect(errorCodeOf(await browser.send("POST /api/v1/me/passkeys/confirm", { change }, ada))).toBe("LAST_SIGN_IN_METHOD");
   });
 
   it("does not find someone else's passkey", async () => {
@@ -207,19 +221,22 @@ describe("removePasskey", () => {
     await browser.addPasskey(ada, browser.newPasskey());
     await browser.addPasskey(bea, browser.newPasskey());
     const [id] = await passkeyIds(browser, ada);
+    const change = { action: "remove", passkeyId: id };
+    expect((await browser.send("POST /api/v1/me/passkeys/confirm", { change }, bea)).statusCode).toBe(404);
     expect((await browser.removePasskey(bea, id)).statusCode).toBe(404);
     expect(await passkeyIds(browser, ada)).toEqual([id]);
   });
 
   it("counts a Google account only where Google sign-in is on", async () => {
     const ada = await signInTestUser(browser, "ada");
-    await browser.addPasskey(ada, browser.newPasskey());
+    const passkey = browser.newPasskey();
+    await browser.addPasskey(ada, passkey);
     await linkGoogle(ada.userId);
     const [id] = await passkeyIds(browser, ada);
     const refused = await browser.removePasskey(ada, id);
     expect([refused.statusCode, errorCodeOf(refused)]).toEqual([409, "LAST_SIGN_IN_METHOD"]);
     const withGoogle = createTestBrowser(googleApp, ORIGIN, browser.jar);
-    expect((await withGoogle.removePasskey(ada, id)).statusCode).toBe(204);
+    expect((await withGoogle.removePasskey(ada, id, passkey)).statusCode).toBe(204);
   });
 });
 

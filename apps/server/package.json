@@ -28,6 +28,7 @@
     "@react-email/components": "1.0.12",
     "@react-email/render": "2.3.1",
     "@scalar/fastify-api-reference": "1.86.1",
+    "@simplewebauthn/server": "13.3.3",
     "@tn/core": "workspace:*",
     "better-auth": "1.7.29",
     "drizzle-orm": "0.45.4",

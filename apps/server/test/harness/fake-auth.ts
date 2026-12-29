@@ -56,7 +56,7 @@ export function createFakeAuth(): FakeAuth {
         seq += 1;
         const sessionId = `fake-session-${seq}`;
         validSessions.add(sessionId);
-        return { index, user, sessionId };
+        return { index, user, sessionId, signedInAt: new Date() };
       });
       devices.set(cookie, next);
     },
@@ -98,6 +98,7 @@ export function createFakeAuth(): FakeAuth {
         user: account.user,
         sessionId: account.sessionId,
         accountIndex: account.index,
+        signedInAt: account.signedInAt,
       };
     },
 
