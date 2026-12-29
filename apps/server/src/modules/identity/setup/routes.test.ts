@@ -176,14 +176,17 @@ describe("finishSetup", () => {
   });
 
   it("does not take a challenge that was started for another link or by a signed-in user", async () => {
-    await browser.setup(await firstToken(), browser.newPasskey(), ADA);
+    const passkey = browser.newPasskey();
+    await browser.setup(await firstToken(), passkey, ADA);
     await seedUser(scratch.db, { email: "bea@example.com", name: "Bea" });
     const token = await recoveryToken("bea@example.com");
     const forOtherLink = challengeOf(await browser.startSetup(await recoveryToken(ADA.email)));
     expect(errorCodeOf(await browser.finishSetup(token, browser.newPasskey().create(forOtherLink)))).toBe("PASSKEY_REJECTED");
 
     const [ada] = await browser.accounts();
-    const forAda = challengeOf(await browser.send("POST /api/v1/me/passkeys/options", {}, ada));
+    if (ada === undefined) throw new Error("not signed in");
+    const confirmation = await browser.confirm(ada, { action: "add" }, passkey);
+    const forAda = challengeOf(await browser.send("POST /api/v1/me/passkeys/options", { confirmation }, ada));
     expect(errorCodeOf(await browser.finishSetup(token, browser.newPasskey().create(forAda)))).toBe("PASSKEY_REJECTED");
     expect(await count("passkey")).toBe(1);
   });

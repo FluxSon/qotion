@@ -64,9 +64,15 @@ describe("a database error is a server error, not a rejected passkey", () => {
   });
 
   it("adding a passkey", async () => {
-    const { as } = await firstAccount();
+    const { as, passkey } = await firstAccount();
     await breakWrites("passkey", "INSERT");
-    expect(outcome(await browser.addPasskey(as, browser.newPasskey()))).toEqual(INTERNAL);
+    expect(outcome(await browser.addPasskey(as, browser.newPasskey(), passkey))).toEqual(INTERNAL);
+  });
+
+  it("confirming a change", async () => {
+    const { as, passkey } = await firstAccount();
+    await breakWrites("passkey", "UPDATE");
+    expect(outcome(await browser.addPasskey(as, browser.newPasskey(), passkey))).toEqual(INTERNAL);
   });
 
   it("using a setup link, which still works afterwards", async () => {

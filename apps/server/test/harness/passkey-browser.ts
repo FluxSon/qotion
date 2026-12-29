@@ -2,10 +2,13 @@ import {
   AccountsResponse,
   ApiError,
   PasskeyCreationOptions,
+  PasskeyId,
   PasskeyList,
   PasskeyRequestOptions,
   type DeviceAccount,
+  type PasskeyAssertion,
   type PasskeyAttestation,
+  type PasskeyChange,
   type SetupAccount,
 } from "@tn/core/contracts";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
@@ -26,8 +29,11 @@ export interface TestBrowser {
   startSetup(token: string, account?: SetupAccount): Promise<LightMyRequestResponse>;
   finishSetup(token: string, response: PasskeyAttestation, account?: SetupAccount): Promise<LightMyRequestResponse>;
   setup(token: string, passkey: TestPasskey, account?: SetupAccount): Promise<LightMyRequestResponse>;
-  addPasskey(as: DeviceAccount, passkey: TestPasskey): Promise<LightMyRequestResponse>;
-  removePasskey(as: DeviceAccount, id: string | undefined): Promise<LightMyRequestResponse>;
+  /** `confirmWith`: a passkey the account already has; without one the request says nothing about confirming */
+  addPasskey(as: DeviceAccount, passkey: TestPasskey, confirmWith?: TestPasskey): Promise<LightMyRequestResponse>;
+  removePasskey(as: DeviceAccount, id: string | undefined, confirmWith?: TestPasskey): Promise<LightMyRequestResponse>;
+  /** Signs the challenge for one change, without making the change */
+  confirm(as: DeviceAccount, change: PasskeyChange, passkey: Pick<TestPasskey, "get">): Promise<PasskeyAssertion>;
 }
 
 export function createTestBrowser(app: FastifyInstance, origin: string, jar: Jar = createJar()): TestBrowser {
@@ -66,11 +72,21 @@ export function createTestBrowser(app: FastifyInstance, origin: string, jar: Jar
       if (start.statusCode !== 200) return start;
       return browser.finishSetup(token, passkey.create(challengeOf(start)), account);
     },
-    async addPasskey(as, passkey) {
-      const start = await browser.send("POST /api/v1/me/passkeys/options", {}, as);
+    async addPasskey(as, passkey, confirmWith) {
+      const confirmation = confirmWith && (await browser.confirm(as, { action: "add" }, confirmWith));
+      const start = await browser.send("POST /api/v1/me/passkeys/options", { confirmation }, as);
+      if (start.statusCode !== 200) return start;
       return browser.send("POST /api/v1/me/passkeys", { response: passkey.create(challengeOf(start)) }, as);
     },
-    removePasskey: (as, id) => browser.send(`DELETE /api/v1/me/passkeys/${id}`, {}, as),
+    async removePasskey(as, id, confirmWith) {
+      const confirmation = confirmWith && (await browser.confirm(as, { action: "remove", passkeyId: PasskeyId.parse(id) }, confirmWith));
+      return browser.send(`DELETE /api/v1/me/passkeys/${id}`, { confirmation }, as);
+    },
+    async confirm(as, change, passkey) {
+      const start = await browser.send("POST /api/v1/me/passkeys/confirm", { change }, as);
+      expect(start.statusCode).toBe(200);
+      return passkey.get(PasskeyRequestOptions.parse(start.json()).challenge);
+    },
   };
   return browser;
 }

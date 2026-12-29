@@ -6,6 +6,7 @@ import { multiSession } from "better-auth/plugins";
 import type { Db } from "../../db/client.ts";
 import { AppError } from "../../errors.ts";
 import { PASSKEY_CHALLENGE_COOKIE, passkeyCookieHeader } from "./cookies.ts";
+import { createPasskeyConfirm } from "./passkey-confirm.ts";
 import type { AuthPasskeys, AuthUser, SetupOwner } from "./port.ts";
 import { toAuthUser } from "./session.ts";
 
@@ -42,7 +43,7 @@ const forSetup = (linkId: string, owner: SetupOwner): Registration => ({
 
 export function createPasskeys(deps: PasskeyDeps): AuthPasskeys {
   const { orm } = deps.db;
-  const rpId = new URL(deps.appUrl).hostname;
+  const { origin, hostname: rpId } = new URL(deps.appUrl);
   const shared = passkeyAuth(deps, deps.baseConfig(orm));
   const ceremonyHeaders = (headers: Headers): Headers => {
     const scoped = new Headers(headers);
@@ -59,6 +60,7 @@ export function createPasskeys(deps: PasskeyDeps): AuthPasskeys {
 
   return {
     rpId,
+    ...createPasskeyConfirm({ context: shared.$context, origin, rpId }),
 
     async startSignIn(headers) {
       const res = await shared.api.generatePasskeyAuthenticationOptions({ headers: ceremonyHeaders(headers), returnHeaders: true });

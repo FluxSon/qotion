@@ -1,7 +1,9 @@
 import {
   AddPasskeyRequest,
+  ConfirmPasskeyChangeRequest,
   FinishPasskeySignInRequest,
   Passkey,
+  PasskeyChangeRequest,
   PasskeyCreationOptions,
   PasskeyIdParam,
   PasskeyList,
@@ -11,12 +13,13 @@ import {
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { requireActor } from "../../../http/request-ctx.ts";
 import { routeSchema } from "../../../http/route-doc.ts";
-import type { Auth, AuthUser } from "../../../infra/auth/port.ts";
+import type { Auth } from "../../../infra/auth/port.ts";
 import { copySetCookie, toWebHeaders } from "../http-adapters.ts";
 import { pinnedAccount } from "../pinned.ts";
 import { AUTH_RATE_LIMIT, assertDeviceHasRoom, requirePasskeys } from "../sign-in-guard.ts";
-import type { PasskeyService } from "./service.ts";
+import type { PasskeyActor, PasskeyService } from "./service.ts";
 
 export interface PasskeyRoutesOptions {
   auth: Auth;
@@ -38,6 +41,10 @@ const EXAMPLE_PASSKEY = {
   host: "notes.example.com",
   usable: true,
 };
+
+const CONFIRM_ERRORS =
+  "PASSKEY_CONFIRM_REQUIRED when the user has a passkey that works on this server, SIGN_IN_AGAIN when they have none and " +
+  "signed in more than 5 minutes ago.";
 
 const EmptyRequest = z.strictObject({}).meta({ id: "StartPasskeyRequest", description: "Empty JSON object", examples: [{}] });
 
@@ -94,7 +101,30 @@ function signInRoutes(app: FastifyInstance, auth: Auth): void {
   );
 }
 
-function addRoutes(app: FastifyInstance, auth: Auth): void {
+function confirmRoute(app: FastifyInstance, { auth, passkeys }: PasskeyRoutesOptions): void {
+  app.withTypeProvider<ZodTypeProvider>().post(
+    "/api/v1/me/passkeys/confirm",
+    {
+      config: { rateLimit: AUTH_RATE_LIMIT },
+      schema: routeSchema({
+        operationId: "confirmPasskeyChange",
+        summary: "Ask for a passkey before adding or removing one",
+        description:
+          "Returns a WebAuthn challenge for the pinned account's own passkeys. The signed answer goes into the request that " +
+          "makes the change; it works once, for 5 minutes, for this session and this change only. NOT_FOUND: no such passkey " +
+          "to remove, or none that works on this server to confirm with.",
+        tags: ["me"],
+        auth: "session",
+        body: ConfirmPasskeyChangeRequest,
+        response: { status: 200, schema: PasskeyRequestOptions, description: "Options for the browser", example: EXAMPLE_REQUEST },
+        errors: ["NOT_FOUND", "LAST_SIGN_IN_METHOD"],
+      }),
+    },
+    async (req) => passkeys.startConfirm(await actorOf(auth, req), req.body.change),
+  );
+}
+
+function addRoutes(app: FastifyInstance, { auth, passkeys }: PasskeyRoutesOptions): void {
   const typed = app.withTypeProvider<ZodTypeProvider>();
   typed.post(
     "/api/v1/me/passkeys/options",
@@ -103,16 +133,19 @@ function addRoutes(app: FastifyInstance, auth: Auth): void {
       schema: routeSchema({
         operationId: "startAddPasskey",
         summary: "Start adding a passkey",
-        description: "Returns WebAuthn creation options for the pinned account and sets the challenge cookie; both last 5 minutes.",
+        description:
+          "Returns WebAuthn creation options for the pinned account and sets the challenge cookie; both last 5 minutes. " +
+          `Without a confirmation: ${CONFIRM_ERRORS}`,
         tags: ["me"],
         auth: "session",
-        body: EmptyRequest,
+        body: PasskeyChangeRequest,
         response: { status: 200, schema: PasskeyCreationOptions, description: "Options for the browser", example: EXAMPLE_CREATION },
-        errors: ["NOT_FOUND"],
+        errors: ["NOT_FOUND", "PASSKEY_CONFIRM_REQUIRED", "PASSKEY_REJECTED", "SIGN_IN_AGAIN"],
       }),
     },
     async (req, reply) => {
-      const { options, setCookie } = await requirePasskeys(auth).startAdd(toWebHeaders(req.headers), await pinnedUser(auth, req));
+      const actor = await actorOf(auth, req);
+      const { options, setCookie } = await passkeys.startAdd(actor, toWebHeaders(req.headers), req.body.confirmation);
       copySetCookie(setCookie, reply);
       return options;
     },
@@ -124,7 +157,7 @@ function addRoutes(app: FastifyInstance, auth: Auth): void {
       schema: routeSchema({
         operationId: "addPasskey",
         summary: "Add a passkey to the signed-in user",
-        description: "Stores the passkey the browser created. The challenge must have been started by the same account.",
+        description: "Stores the passkey the browser created. The challenge must come from startAddPasskey for the same account.",
         tags: ["me"],
         auth: "session",
         body: AddPasskeyRequest,
@@ -133,13 +166,13 @@ function addRoutes(app: FastifyInstance, auth: Auth): void {
       }),
     },
     async (req, reply) => {
-      await requirePasskeys(auth).finishAdd(toWebHeaders(req.headers), await pinnedUser(auth, req), req.body.response);
+      await passkeys.finishAdd(await actorOf(auth, req), toWebHeaders(req.headers), req.body.response);
       return reply.code(204).send();
     },
   );
 }
 
-function manageRoutes(app: FastifyInstance, passkeys: PasskeyService): void {
+function manageRoutes(app: FastifyInstance, { auth, passkeys }: PasskeyRoutesOptions): void {
   const typed = app.withTypeProvider<ZodTypeProvider>();
   typed.get(
     "/api/v1/me/passkeys",
@@ -182,31 +215,33 @@ function manageRoutes(app: FastifyInstance, passkeys: PasskeyService): void {
         summary: "Remove a passkey",
         description:
           "Deletes the passkey, so it no longer signs in; sessions already open stay open. LAST_SIGN_IN_METHOD when the " +
-          "user would have no passkey that works on this server and no Google sign-in.",
+          `user would have no passkey that works on this server and no Google sign-in. Without a confirmation: ${CONFIRM_ERRORS}`,
         tags: ["me"],
         auth: "session",
         method: "DELETE",
         params: PasskeyIdParam,
+        body: PasskeyChangeRequest,
         response: { status: 204, description: "Removed" },
-        errors: ["NOT_FOUND", "LAST_SIGN_IN_METHOD"],
+        errors: ["NOT_FOUND", "LAST_SIGN_IN_METHOD", "PASSKEY_CONFIRM_REQUIRED", "PASSKEY_REJECTED", "SIGN_IN_AGAIN"],
       }),
     },
     async (req, reply) => {
-      await passkeys.remove(pinnedAccount(req).userId, req.params.passkeyId);
+      await passkeys.remove(await actorOf(auth, req), req.params.passkeyId, req.body.confirmation);
       return reply.code(204).send();
     },
   );
 }
 
-async function pinnedUser(auth: Auth, req: FastifyRequest): Promise<AuthUser> {
+async function actorOf(auth: Auth, req: FastifyRequest): Promise<PasskeyActor> {
   const { index, userId } = pinnedAccount(req);
-  return (await auth.resolveSession(toWebHeaders(req.headers), index, userId)).user;
+  return { session: await auth.resolveSession(toWebHeaders(req.headers), index, userId), now: requireActor(req).now };
 }
 
 export function passkeyRoutes(opts: PasskeyRoutesOptions): FastifyPluginAsync {
   return async (app) => {
     signInRoutes(app, opts.auth);
-    addRoutes(app, opts.auth);
-    manageRoutes(app, opts.passkeys);
+    confirmRoute(app, opts);
+    addRoutes(app, opts);
+    manageRoutes(app, opts);
   };
 }

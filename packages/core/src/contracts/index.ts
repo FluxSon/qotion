@@ -12,7 +12,7 @@ export { Health } from "./api/v1/health.ts";
 export { Meta } from "./api/v1/meta.ts";
 export { AccountsResponse, DeviceAccount, GoogleCallbackQuery, GoogleSignInRequest, GoogleSignInResponse, MAX_DEVICE_ACCOUNTS, Redirect, SafeNextPath } from "./api/v1/accounts.ts";
 export { DISPLAY_NAME_MAX, MeResponse, UpdateMeRequest } from "./api/v1/me.ts";
-export { AddPasskeyRequest, FinishPasskeySignInRequest, FinishSetupRequest, PASSKEY_NAME_MAX, Passkey, PasskeyAssertion, PasskeyAttestation, PasskeyCreationOptions, PasskeyIdParam, PasskeyList, PasskeyRequestOptions, ReadSetupLinkRequest, RenamePasskeyRequest, SetupAccount, SetupLinkInfo, StartSetupRequest } from "./api/v1/passkeys.ts";
+export { AddPasskeyRequest, ConfirmPasskeyChangeRequest, FinishPasskeySignInRequest, FinishSetupRequest, PASSKEY_NAME_MAX, Passkey, PasskeyAssertion, PasskeyAttestation, PasskeyChange, PasskeyChangeRequest, PasskeyCreationOptions, PasskeyIdParam, PasskeyList, PasskeyRequestOptions, ReadSetupLinkRequest, RenamePasskeyRequest, SetupAccount, SetupLinkInfo, StartSetupRequest } from "./api/v1/passkeys.ts";
 export { TeamSummary, WorkspaceDetail, WorkspaceParams, WorkspacesResponse, WorkspaceSummary } from "./api/v1/workspaces.ts";
 export { LastWorkspaceResponse, PrefsResponse, PrefsResponseRead, PutLastWorkspaceRequest, PutPrefsRequest } from "./api/v1/prefs.ts";
 export { MailItem, TestOutbox, TestOutboxQuery, TestSignInRequest, TestSignInResponse } from "./api/v1/test.ts";

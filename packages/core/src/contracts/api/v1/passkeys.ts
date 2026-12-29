@@ -47,6 +47,7 @@ export const PasskeyRequestOptions = z
     rpId: z.string().optional(),
     challenge: z.string(),
     timeout: z.number().optional(),
+    allowCredentials: z.array(CredentialRef).optional(),
     userVerification: z.enum(["discouraged", "preferred", "required"]).optional(),
   })
   .meta({
@@ -92,6 +93,25 @@ export const FinishPasskeySignInRequest = z
 export const AddPasskeyRequest = z
   .strictObject({ response: PasskeyAttestation })
   .meta({ id: "AddPasskeyRequest", description: "The passkey the browser created for this account" });
+
+/** A confirmation is good for the one change it was asked for */
+export const PasskeyChange = z
+  .discriminatedUnion("action", [
+    z.strictObject({ action: z.literal("add") }),
+    z.strictObject({ action: z.literal("remove"), passkeyId: PasskeyId }),
+  ])
+  .meta({ id: "PasskeyChange", description: "A change to the user's passkeys", examples: [{ action: "add" }] });
+export type PasskeyChange = z.infer<typeof PasskeyChange>;
+
+export const ConfirmPasskeyChangeRequest = z
+  .strictObject({ change: PasskeyChange })
+  .meta({ id: "ConfirmPasskeyChangeRequest", description: "The change to confirm", examples: [{ change: { action: "add" } }] });
+
+export const PasskeyChangeRequest = z.strictObject({ confirmation: PasskeyAssertion.optional() }).meta({
+  id: "PasskeyChangeRequest",
+  description: "`confirmation` is the signed challenge from /me/passkeys/confirm; without a usable passkey, leave it out",
+  examples: [{}],
+});
 
 export const PASSKEY_NAME_MAX = 80;
 

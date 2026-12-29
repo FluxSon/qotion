@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { buildTestApp } from "../../../../test/harness/app.ts";
 import { closeTestDb } from "../../../../test/harness/db.ts";
 import { ADA, createTestBrowser, errorCodeOf, passkeyIds, tokenOf, type TestBrowser } from "../../../../test/harness/passkey-browser.ts";
+import type { TestPasskey } from "../../../../test/harness/passkey.ts";
 import { createScratchDb, type ScratchDb } from "../../../../test/harness/scratch-db.ts";
 import { newId } from "../../../ids.ts";
 import { firstAccountLink, requestSetupLink } from "../setup/link.ts";
@@ -38,17 +39,19 @@ afterAll(async () => {
 }, 60_000);
 
 /** Ada's first passkey, made at localhost before APP_URL moved; she gets back in with a recovery link */
-async function moveHost(): Promise<{ browser: TestBrowser; as: DeviceAccount }> {
+async function moveHost(): Promise<{ old: TestPasskey; browser: TestBrowser; as: DeviceAccount; passkey: TestPasskey }> {
   const home = createTestBrowser(before, OLD);
+  const old = home.newPasskey();
   const first = tokenOf(await firstAccountLink({ env: { appUrl: OLD }, db: scratch.db, now }));
-  expect((await home.setup(first, home.newPasskey(), ADA)).statusCode).toBe(204);
+  expect((await home.setup(first, old, ADA)).statusCode).toBe(204);
 
   const browser = createTestBrowser(after, NEW);
+  const passkey = browser.newPasskey();
   const link = tokenOf(await requestSetupLink({ env: { appUrl: NEW }, db: scratch.db, now }, ADA.email));
-  expect((await browser.setup(link, browser.newPasskey())).statusCode).toBe(204);
+  expect((await browser.setup(link, passkey)).statusCode).toBe(204);
   const [as] = await browser.accounts();
   if (as === undefined) throw new Error("not signed in");
-  return { browser, as };
+  return { old, browser, as, passkey };
 }
 
 describe("after APP_URL moved to another host", () => {
@@ -62,15 +65,23 @@ describe("after APP_URL moved to another host", () => {
   });
 
   it("keeps the only passkey that works here, and lets the old one go", async () => {
-    const { browser, as } = await moveHost();
+    const { browser, as, passkey } = await moveHost();
     const [oldId, newId] = await passkeyIds(browser, as);
     const refused = await browser.removePasskey(as, newId);
     expect([refused.statusCode, errorCodeOf(refused)]).toEqual([409, "LAST_SIGN_IN_METHOD"]);
-    expect((await browser.removePasskey(as, oldId)).statusCode).toBe(204);
+    expect((await browser.removePasskey(as, oldId, passkey)).statusCode).toBe(204);
     expect(await passkeyIds(browser, as)).toEqual([newId]);
   });
 
-  it("keeps an old passkey while nothing else would sign the user in, and lets it go when Google does", async () => {
+  it("does not take the old passkey as a confirmation or a sign-in", async () => {
+    const { browser, as, old } = await moveHost();
+    const here = { origin: NEW, rpId: "notes.example.com" };
+    const confirmation = await browser.confirm(as, { action: "add" }, { get: (challenge) => old.get(challenge, here) });
+    expect(errorCodeOf(await browser.send("POST /api/v1/me/passkeys/options", { confirmation }, as))).toBe("PASSKEY_REJECTED");
+    expect(errorCodeOf(await createTestBrowser(after, NEW).signIn(old))).toBe("PASSKEY_REJECTED");
+  });
+
+  it("keeps an old passkey while nothing else would sign the user in, and takes a recent sign-in when Google does", async () => {
     const { browser, as } = await moveHost();
     const [oldId, usableId] = await passkeyIds(browser, as);
     await scratch.db.pool.query("DELETE FROM passkey WHERE id = $1", [usableId]);
@@ -78,6 +89,9 @@ describe("after APP_URL moved to another host", () => {
 
     await scratch.db.orm.insert(accountTable).values({ id: newId(), accountId: newId(), providerId: "google", userId: as.userId });
     const withGoogle = createTestBrowser(afterWithGoogle, NEW, browser.jar);
+    await scratch.db.pool.query("UPDATE session SET created_at = now() - interval '6 minutes'");
+    expect(errorCodeOf(await withGoogle.removePasskey(as, oldId))).toBe("SIGN_IN_AGAIN");
+    await scratch.db.pool.query("UPDATE session SET created_at = now()");
     expect((await withGoogle.removePasskey(as, oldId)).statusCode).toBe(204);
   });
 });

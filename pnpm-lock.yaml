@@ -273,6 +273,9 @@ importers:
       '@scalar/fastify-api-reference':
         specifier: 1.86.1
         version: 1.86.1
+      '@simplewebauthn/server':
+        specifier: 13.3.3
+        version: 13.3.3
       '@tn/core':
         specifier: workspace:*
         version: link:../../packages/core

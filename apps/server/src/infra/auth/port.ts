@@ -11,8 +11,8 @@ import type { Db } from "../../db/client.ts";
 
 /** Better Auth never leaks past infra/auth: everything here is our own shape. */
 export type AuthUser = { id: UserId; email: string; name: string; image: string | null };
-export type DeviceAccount = { index: number; user: AuthUser; sessionId: string };
-export type ResolvedSession = { user: AuthUser; sessionId: string; accountIndex: number };
+export type DeviceAccount = { index: number; user: AuthUser; sessionId: string; signedInAt: Date };
+export type ResolvedSession = { user: AuthUser; sessionId: string; accountIndex: number; signedInAt: Date };
 export type SignupGate = (email: string) => Promise<boolean>;
 
 export interface OAuthValidatedQuery {
@@ -42,6 +42,13 @@ export interface AuthOAuth {
   authServerMetadata(request: Request): Promise<Record<string, unknown>>;
 }
 
+/** What a passkey check stands for. An answer given for one session and purpose is refused for any other */
+export interface PasskeyConfirmScope {
+  userId: UserId;
+  sessionId: string;
+  purpose: string;
+}
+
 /** Whom a setup link signs in: an existing user, or the first account, which `finishSetup` creates */
 export type SetupOwner = AuthUser | SetupAccount;
 
@@ -53,12 +60,17 @@ export interface FinishSetup {
   response: PasskeyAttestation;
 }
 
-/** Every `start*` returns the options for the browser and the challenge cookie its `finish*` needs */
+/** `start*` returns the options for the browser, with the challenge cookie its `finish*` needs unless it says otherwise */
 export interface AuthPasskeys {
   /** The host name every passkey made here belongs to; browsers offer them nowhere else */
   readonly rpId: string;
   startSignIn(headers: Headers): Promise<{ options: PasskeyRequestOptions; setCookie: Headers }>;
   finishSignIn(headers: Headers, response: PasskeyAssertion): Promise<Headers>;
+  /** Asks a signed-in user for a passkey of theirs without signing in. Needs no cookie: the challenge is kept per session */
+  startConfirm(scope: PasskeyConfirmScope): Promise<PasskeyRequestOptions>;
+  /** Throws PASSKEY_REJECTED; a challenge works once, for 5 minutes */
+  finishConfirm(scope: PasskeyConfirmScope, response: PasskeyAssertion): Promise<void>;
+  /** The caller must have confirmed the user: the challenge from here is all `finishAdd` asks for */
   startAdd(headers: Headers, user: AuthUser): Promise<{ options: PasskeyCreationOptions; setCookie: Headers }>;
   finishAdd(headers: Headers, user: AuthUser, response: PasskeyAttestation): Promise<void>;
   startSetup(headers: Headers, input: { linkId: string; owner: SetupOwner }): Promise<{ options: PasskeyCreationOptions; setCookie: Headers }>;
