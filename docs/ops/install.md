@@ -39,7 +39,8 @@ The link works once, for one hour. For a new one, run `docker compose exec app n
 
 - The email is shown to people you share a workspace with, and you need it to [get back in](runbook.md#lost-passkey) after losing your passkey. It is not verified: Qotion sends no mail to it, and it cannot accept invitations sent to that address (invite links work).
 - Add a second passkey, for example on your phone, in **Settings**, under **My account**.
-- Passkeys belong to the host name in `APP_URL`. If you plan to use an https address (step 4), set it up before you create your account. Passkeys do not work when `APP_URL` is an IP address.
+- Qotion asks for a passkey you already have before it adds or removes one. That way an open browser is not enough to change how you sign in.
+- Passkeys belong to the host name in `APP_URL`. If you plan to use an https address (step 4), set it up before you create your account. If you already have one, see [When `APP_URL` changes](#when-app_url-changes). Passkeys do not work when `APP_URL` is an IP address.
 
 ## 4. Share it with your team over HTTPS (Tailscale)
 
@@ -55,10 +56,24 @@ Teammates on other computers need an https address. [Tailscale](https://tailscal
    ```
 3. In `.env`, set `APP_URL` to that address, with `:8443` if you used it, e.g. `APP_URL=https://my-mac.example-tailnet.ts.net:8443`.
 4. Turn on [Google sign-in](#google-sign-in-optional): teammates cannot create an account with a passkey, only add one after their first sign-in.
-5. Restart: `docker compose up -d`. Sign-in now works only at `APP_URL`, not at `localhost`. A passkey you made at `localhost` does not work there: get a [new link](runbook.md#lost-passkey) to add one.
+5. Restart: `docker compose up -d`. Sign-in now works only at `APP_URL`, not at `localhost`. A passkey you made at `localhost` does not work there: see [When `APP_URL` changes](#when-app_url-changes).
 6. Invite teammates to your tailnet (admin console → **Users** → **Invite**). They install Tailscale, sign in, and open `APP_URL`. To connect Claude, they follow **Settings → Connections** in Qotion.
 
 More detail, checks and a dedicated name for Qotion: [`tailscale.md`](tailscale.md).
+
+## When `APP_URL` changes
+
+A passkey works only on the host name it was created for. After you change the host in `APP_URL`, for example from `localhost` to a Tailscale address, add a new one. A different port on the same host changes nothing.
+
+1. Restart with the new address: `docker compose up -d`.
+2. Print a link for your account, with the email you gave when you created it:
+   ```sh
+   docker compose exec app node dist/setup-link.js --email <address>
+   ```
+3. Open the link and create a passkey. It also signs you in. Your notes and your account stay the same.
+4. In **Settings**, **My account**, the old passkey now says which host it works at. Remove it, or keep it in case you move back.
+
+Everyone who signs in only with a passkey needs such a link. People who use Google sign in as before, once the new address is a redirect URI of the [Google client](#google-sign-in-optional).
 
 ## Google sign-in (optional)
 
@@ -72,7 +87,7 @@ The app uses a plain Google OAuth client, not the Firebase SDK, so there is no `
 6. Move the file into your Qotion folder and keep its name (`client_secret_<id>.apps.googleusercontent.com.json`). It holds a secret: never commit it or paste it anywhere.
 7. Run the `setup-env.ts` command from step 1 again. It copies the client ID and secret into `.env` and keeps everything else. Then run `docker compose up -d`.
 
-An account made with a passkey and a Google account stay separate, also when the email is the same: Google sign-in with that email is refused.
+An account made with a passkey and a Google account stay separate, also when the email is the same: Google sign-in with that email is refused, and the sign-in page says why.
 
 ## Upgrade
 

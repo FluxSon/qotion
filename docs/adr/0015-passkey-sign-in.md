@@ -30,21 +30,42 @@ device.
    Every other sign-up still goes through the gate.
 7. **The email of the first account is unverified** and stays so: it never matches an invitation, a Google account or
    an email notification.
-8. The last way to sign in cannot be removed. A Google account counts only while Google is configured.
+8. **Host names:** each passkey is stored with the host name it was created for (`rp_id`). Only passkeys of the current
+   host count as a way to sign in; Settings lists the others and names their host.
+9. The last way to sign in cannot be removed. A Google account counts only while Google is configured. A passkey of
+   another host can always go while something usable remains. When nothing usable remains it stays too: the server may
+   move back to that host, and the passkey is then the only way in.
+10. **Adding or removing a passkey needs more than an open session**, which lasts 30 days. The server checks it:
+    - A user with a passkey for the current host signs a new challenge with one of their own passkeys right before the
+      change. The challenge is stored under the session and the exact change (add, or remove this passkey), works once,
+      for 5 minutes, and opens no session. A recent sign-in does not replace it.
+    - A user without one needs a session made in the last 5 minutes. The app sends them through Google again.
+    - The first passkey made through a setup link needs neither: the link is the authorisation.
+    Better Auth's own check always opens a session, so this one calls `@simplewebauthn/server`, the library behind it.
+11. **Google sign-in with the email of an existing account** that has no such Google login is refused, with a message
+    of its own. It is shown only when Google says this person has verified the email, so it tells them nothing about
+    anyone else's address. With an unverified Google email the answer is the general one.
 
 ## Consequences
 
 - Whoever can read the server log of an empty install can claim it. That person can already read its database.
 - Passkeys belong to the host name. Changing the host in `APP_URL` makes them unusable until a recovery link adds
-  new ones.
+  new ones, or until the host changes back.
+- For a user with Google only, the check is as strong as the Google session in the same browser: Google may let them
+  through without asking anything.
+- Someone who lost their only passkey for this host cannot remove it with Google alone. A recovery link adds a new
+  passkey, and that one confirms the removal.
 - A second person still needs Google: invitations do not create passkey accounts.
 - Removing a passkey does not end sessions that are already open.
 - Enforced by route tests with a software authenticator (foreign origin, replay, missing user verification, someone
-  else's challenge, parallel links) and by a browser test with a virtual one.
+  else's challenge, parallel links, a confirmation used for another change, user or session, a moved host, database
+  errors) and by a browser test with a virtual one.
 
 ## Alternatives considered
 
 - **No sign-in for a single user:** every page open in the same browser, and every device on the same network, could
   reach the notes, and MCP consent and API tokens need a user.
 - **Passwords:** they need hashing rules, resets and mail, or a second factor, to be as safe.
+- **A recent sign-in as the only check:** simpler, but with a Google session open in the same browser it is one click,
+  also for someone who has a passkey.
 - **Open passkey sign-up on an empty server:** the first visitor would own it

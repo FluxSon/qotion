@@ -47,13 +47,13 @@ Without Google sign-in, accounts are opened with one-time links. A link works on
 docker compose exec app node dist/setup-link.js --email <address>
 ```
 
-The link lets that person create a new passkey for their account and signs them in. Anyone who opens it gets into the account, so send it privately. A newer link for the same person replaces the older one. Afterwards, remove the lost passkey in **Settings**, under **My account**. This does not end sessions that are already open; to sign that person out everywhere, run:
+The link lets that person create a new passkey for their account and signs them in. Anyone who opens it gets into the account, so send it privately. A newer link for the same person replaces the older one. Afterwards, remove the lost passkey in **Settings**, under **My account**; the new passkey confirms it. This also goes for someone who has Google sign-in as well: while a passkey for this address is listed, only a passkey can change the list. Removing it does not end sessions that are already open; to sign that person out everywhere, run:
 
 ```sh
 docker compose exec db psql -U tn -d tn -c "DELETE FROM session USING \"user\" u WHERE session.user_id = u.id AND u.email = '<address>'"
 ```
 
-The same command is the way back in after the host name in `APP_URL` changes, because passkeys belong to the host name. In a source checkout started with compose, add `--profile app`.
+The same command is the way back in after the host name in `APP_URL` changes, because passkeys belong to the host name (see [install.md](install.md#when-app_url-changes)). In a source checkout started with compose, add `--profile app`.
 
 ## Session lifetime
 
