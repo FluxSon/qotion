@@ -25,7 +25,7 @@ const PROD_LIKE: EnvOverride = {
 
 const BASE_ENV: EnvOverride = { NODE_ENV: "test", DATABASE_URL: loadEnv().databaseUrl, LOG_LEVEL: "warn" };
 
-const DEV: EnvOverride = { TEST_AUTH: "1", MAILER: "memory" };
+const DEV: EnvOverride = { TEST_AUTH: "1", MAILER: "memory", SIGNUP_MODE: "open" };
 
 const open: FastifyInstance[] = [];
 

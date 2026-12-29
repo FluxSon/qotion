@@ -9,7 +9,6 @@ import { purgeWorkspaceComments } from "../modules/comments/index.ts";
 import { purgeWorkspaceContent } from "../modules/content/index.ts";
 import { purgeWorkspaceFiles } from "../modules/files/index.ts";
 import { purgeWorkspaceNotifications } from "../modules/notifications/index.ts";
-import { deleteWorkspaceRow } from "../modules/workspaces/index.ts";
 
 async function assertCanDeleteUser(client: PoolClient, userId: UserId): Promise<void> {
   await client.query("SELECT pg_advisory_xact_lock(71001)");
@@ -53,7 +52,7 @@ async function purgePersonalWorkspaces(db: Db, blob: BlobStore, userId: UserId):
     await runInTx(db.pool, (tx) => purgeWorkspaceContent({ orm: tx.orm }, wsId));
     await runInTx(db.pool, (tx) => purgeWorkspaceFiles({ db: { orm: tx.orm }, blob }, wsId));
     await runInTx(db.pool, (tx) => purgeWorkspaceActivity({ orm: tx.orm }, wsId));
-    await deleteWorkspaceRow(db, wsId);
+    await db.pool.query(`DELETE FROM workspaces WHERE id = $1`, [wsId]);
   }
 }
 

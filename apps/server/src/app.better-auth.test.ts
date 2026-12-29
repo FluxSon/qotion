@@ -196,12 +196,15 @@ describe("Better Auth: bootstrap, signup lockdown, 2FA, passkeys, admin RBAC, MC
     const memberWs = await req(ctx, { method: "GET", url: "/api/v1/workspaces", jar: memberJar, pin: memberPin });
     expect(memberWs.statusCode).toBe(200);
     const memberWsId = memberWs.json().workspaces[0].id as string;
+    const wsDetail = await req(ctx, { method: "GET", url: `/api/v1/workspaces/${memberWsId}`, jar: memberJar, pin: memberPin });
+    expect(wsDetail.statusCode).toBe(200);
+    const memberTeamId = wsDetail.json().teams[0].id as string;
     const memberPage = await req(ctx, {
       method: "POST",
       url: `/api/v1/workspaces/${memberWsId}/pages`,
       jar: memberJar,
       pin: memberPin,
-      payload: { title: "Member page" },
+      payload: { title: "Member page", teamId: memberTeamId, parentPageId: null, afterId: null },
     });
     expect(memberPage.statusCode).toBe(201);
     const patRes = await req(ctx, {

@@ -63,7 +63,11 @@ function isProductionAppUrl(appUrl: string, localRelease: boolean): boolean {
 
 function validateProductionUrls(opts: { appUrl: string; betterAuthUrl?: string; localRelease: boolean; errors: Set<string> }): void {
   if (!isProductionAppUrl(opts.appUrl, opts.localRelease)) opts.errors.add("APP_URL");
-  if (opts.betterAuthUrl !== undefined && !isProductionAppUrl(opts.betterAuthUrl, opts.localRelease)) {
+  if (
+    opts.betterAuthUrl !== undefined &&
+    opts.betterAuthUrl !== opts.appUrl &&
+    !isProductionAppUrl(opts.betterAuthUrl, opts.localRelease)
+  ) {
     opts.errors.add("BETTER_AUTH_URL");
   }
 }

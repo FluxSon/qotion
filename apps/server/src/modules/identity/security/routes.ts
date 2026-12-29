@@ -1,5 +1,5 @@
 import {
-  BackupCodesResponse, ChangePasswordRequest, PasskeyIdParam, PasskeyInfo, PasskeyOptionsResponse,
+  BackupCodesResponse, ChangePasswordRequest, EmptyBody, PasskeyIdParam, PasskeyInfo, PasskeyOptionsResponse,
   PasskeyRegisterOptionsRequest, PasskeysListResponse, PasskeyVerifyRequest, RenamePasskeyRequest,
   SessionIdParam, SessionsListResponse, TwoFactorEnableResponse, TwoFactorPasswordRequest, TwoFactorVerifySetupRequest,
 } from "@tn/core/contracts";
@@ -57,7 +57,7 @@ function registerSessionRoutes(app: FastifyInstance, auth: Auth): void {
   typed.delete("/api/v1/me/security/sessions/:sessionId", {
     schema: routeSchema({
       operationId: "revokeMySession", summary: "Revoke an active session", description: "Revokes one of the signed-in user's active sessions.",
-      tags: ["security"], auth: "session", params: SessionIdParam,
+      tags: ["security"], auth: "session", params: SessionIdParam, body: EmptyBody,
       response: { status: 204, description: "Session revoked" }, errors: ["NOT_FOUND"],
     }),
   }, async (req, reply) => {
@@ -89,7 +89,7 @@ function registerPasskeyReadWrite(app: FastifyInstance, auth: Auth): void {
   typed.delete("/api/v1/me/security/passkeys/:passkeyId", {
     schema: routeSchema({
       operationId: "deleteMyPasskey", summary: "Delete a passkey", description: "Removes a user passkey.",
-      tags: ["security"], auth: "session", params: PasskeyIdParam,
+      tags: ["security"], auth: "session", params: PasskeyIdParam, body: EmptyBody,
       response: { status: 204, description: "Passkey deleted" }, errors: ["NOT_FOUND"],
     }),
   }, async (req, reply) => {

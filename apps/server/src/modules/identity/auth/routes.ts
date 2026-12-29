@@ -2,6 +2,7 @@ import {
   AuthSignInResponse,
   EmailSignInRequest,
   EmailSignUpRequest,
+  EmptyBody,
   MAX_DEVICE_ACCOUNTS,
   PasskeyOptionsResponse,
   PasskeyVerifyRequest,
@@ -164,6 +165,7 @@ function passkeyAuthRoutes(app: FastifyInstance, auth: Auth): void {
         description: "Issues a WebAuthn authentication challenge and sets the challenge cookie.",
         tags: ["accounts"],
         auth: "device",
+        body: EmptyBody,
         response: {
           status: 200,
           schema: PasskeyOptionsResponse,

@@ -121,7 +121,7 @@ function registerRevokeAndDelete(app: FastifyInstance, opts: AdminUsersRoutesOpt
     schema: routeSchema({
       operationId: "adminDeleteUser", summary: "Delete a user (admin)",
       description: "Deletes a user account after safely handling owned workspaces.",
-      tags: ["admin"], auth: "session", params: AdminUserIdParam,
+      tags: ["admin"], auth: "session", params: AdminUserIdParam, body: EmptyBody,
       response: { status: 204, description: "User deleted" },
       errors: ["FORBIDDEN", "NOT_FOUND", "LAST_ADMIN", "LAST_OWNER"],
     }),
