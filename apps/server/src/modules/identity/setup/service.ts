@@ -9,7 +9,7 @@ import { deleteSetupLink, deleteSetupLinksFor, findSetupLink, hasUsers, lockSign
 
 export interface SetupDeps {
   db: Pick<Db, "orm">;
-  auth: Pick<Auth, "passkeys">;
+  auth: Pick<Auth, "passkeys" | "finishPasswordSetup">;
   now: () => Date;
 }
 
@@ -39,6 +39,15 @@ export function createSetupService({ db, auth, now }: SetupDeps) {
       return requirePasskeys(auth).finishSetup(headers, {
         linkId,
         response: input.response,
+        claim: async (tx) => (await useLink(tx, linkId, now())) ?? firstAccount(input),
+      });
+    },
+
+    async finishPassword(headers: Headers, input: SetupInput & { password: string }): Promise<{ twoFactorRequired: boolean; setCookie: Headers }> {
+      const linkId = hashSetupToken(input.token);
+      return auth.finishPasswordSetup(headers, {
+        linkId,
+        password: input.password,
         claim: async (tx) => (await useLink(tx, linkId, now())) ?? firstAccount(input),
       });
     },

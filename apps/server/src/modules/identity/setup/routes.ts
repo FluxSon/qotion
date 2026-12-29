@@ -1,4 +1,4 @@
-import { FinishSetupRequest, PasskeyCreationOptions, ReadSetupLinkRequest, SetupLinkInfo, StartSetupRequest } from "@tn/core/contracts";
+import { FinishPasswordSetupRequest, FinishPasswordSetupResponse, FinishSetupRequest, PasskeyCreationOptions, ReadSetupLinkRequest, SetupLinkInfo, StartSetupRequest } from "@tn/core/contracts";
 import type { FastifyInstance, FastifyPluginAsync } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { routeSchema } from "../../../http/route-doc.ts";
@@ -89,10 +89,43 @@ function finishSetupRoute(app: FastifyInstance, { auth, setup }: SetupRoutesOpti
   );
 }
 
+function finishPasswordSetupRoute(app: FastifyInstance, { auth, setup }: SetupRoutesOptions): void {
+  app.withTypeProvider<ZodTypeProvider>().post(
+    "/api/v1/setup/password",
+    {
+      config: { rateLimit: AUTH_RATE_LIMIT },
+      schema: routeSchema({
+        operationId: "finishPasswordSetup",
+        summary: "Use a setup link to set a password",
+        description:
+          "Creates the first account with a password, or resets the password of a recovery link's account, signs in and uses the link up. " +
+          "Returns twoFactorRequired=true if the recovered account has 2FA enabled.",
+        tags: ["accounts"],
+        auth: "device",
+        body: FinishPasswordSetupRequest,
+        response: {
+          status: 200,
+          schema: FinishPasswordSetupResponse,
+          description: "Password set; signed in unless 2FA challenge is required",
+          example: { twoFactorRequired: false },
+        },
+        errors: ["ACCOUNT_LIMIT", "SETUP_LINK_INVALID", "VALIDATION_FAILED"],
+      }),
+    },
+    async (req, reply) => {
+      await assertDeviceHasRoom(auth, req);
+      const res = await setup.finishPassword(toWebHeaders(req.headers), req.body);
+      copySetCookie(res.setCookie, reply);
+      return { twoFactorRequired: res.twoFactorRequired };
+    },
+  );
+}
+
 export function setupRoutes(opts: SetupRoutesOptions): FastifyPluginAsync {
   return async (app) => {
     readLinkRoute(app, opts.setup);
     startSetupRoute(app, opts);
     finishSetupRoute(app, opts);
+    finishPasswordSetupRoute(app, opts);
   };
 }

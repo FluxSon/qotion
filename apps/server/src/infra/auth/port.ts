@@ -10,7 +10,37 @@ import type {
 import type { Db } from "../../db/client.ts";
 
 /** Better Auth never leaks past infra/auth: everything here is our own shape. */
-export type AuthUser = { id: UserId; email: string; name: string; image: string | null };
+export type AuthUser = {
+  id: UserId;
+  email: string;
+  name: string;
+  image: string | null;
+  twoFactorEnabled?: boolean;
+  emailVerified?: boolean;
+};
+
+export interface UserSessionInfo {
+  id: string;
+  createdAt: string;
+  expiresAt: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+  current: boolean;
+}
+
+export interface EmailAuthResult {
+  twoFactorRequired: boolean;
+  user?: AuthUser;
+  setCookie: Headers;
+}
+
+export interface FinishPasswordSetup {
+  /** Tells this link from any other, without being the token itself */
+  linkId: string;
+  /** Uses the link up inside the transaction that creates/updates the user */
+  claim(tx: Pick<Db, "orm">): Promise<SetupOwner>;
+  password: string;
+}
 export type DeviceAccount = { index: number; user: AuthUser; sessionId: string; signedInAt: Date };
 export type ResolvedSession = { user: AuthUser; sessionId: string; accountIndex: number; signedInAt: Date };
 export type SignupGate = (email: string) => Promise<boolean>;
@@ -88,6 +118,8 @@ export interface Auth {
   listAccounts(headers: Headers): Promise<DeviceAccount[]>;
   /** Throws AppError. */
   resolveSession(headers: Headers, index: number, userId: UserId): Promise<ResolvedSession>;
+  /** Returns Headers presenting the given session's multi-session cookie as the active cookie for BA endpoints. */
+  headersForSession(headers: Headers, sessionId: string): Promise<Headers>;
   /** 60 s re-validation. */
   isSessionValid(sessionId: string): Promise<boolean>;
   /** Batch 60 s re-validation; returns the subset of `ids` that are neither expired nor revoked. */
@@ -96,11 +128,31 @@ export interface Auth {
   signOut(headers: Headers, index: number, userId: UserId): Promise<Headers>;
   /** NOT_FOUND if unconfigured. */
   googleSignIn(headers: Headers, next: string): Promise<{ url: string; setCookie: Headers }>;
+  signUpEmail(headers: Headers, body: { name: string; email: string; password: string }): Promise<{ user: AuthUser; setCookie: Headers }>;
+  signInEmail(headers: Headers, body: { email: string; password: string }): Promise<EmailAuthResult>;
+  verifyTwoFactorLogin(headers: Headers, body: { code: string; isBackupCode?: boolean; trustDevice?: boolean }): Promise<{ user: AuthUser; setCookie: Headers }>;
+  changePassword(headers: Headers, body: { currentPassword: string; newPassword: string; revokeOtherSessions?: boolean }): Promise<{ setCookie: Headers }>;
+  listUserSessions(userId: UserId, currentSessionId: string): Promise<UserSessionInfo[]>;
+  revokeUserSession(userId: UserId, sessionId: string): Promise<void>;
+  enableTwoFactor(headers: Headers, password?: string): Promise<{ totpURI: string; backupCodes: string[]; setCookie: Headers }>;
+  verifyTwoFactorSetup(headers: Headers, code: string): Promise<{ setCookie: Headers }>;
+  disableTwoFactor(headers: Headers, password?: string): Promise<{ setCookie: Headers }>;
+  generateBackupCodes(headers: Headers, password?: string): Promise<{ backupCodes: string[] }>;
+  finishPasswordSetup(headers: Headers, input: FinishPasswordSetup): Promise<{ twoFactorRequired: boolean; setCookie: Headers }>;
   onUserCreated(fn: (user: AuthUser) => Promise<void>): void;
   onSessionRevoked(fn: (e: { userId: UserId; sessionId: string }) => Promise<void>): void;
   /** Invite-only: a missing gate or a throw denies. */
   setSignupGate(fn: SignupGate | null): void;
-  readonly capabilities: { google: boolean; testAuth: boolean; mcp?: boolean; passkey?: boolean };
+  readonly capabilities: {
+    google: boolean;
+    testAuth: boolean;
+    mcp?: boolean;
+    passkey?: boolean;
+    emailPassword?: boolean;
+    twoFactor?: boolean;
+    allowSignup?: boolean;
+    emailVerification?: boolean;
+  };
   /** For openapi securitySchemes. */
   readonly sessionCookieName: string;
   /** Present when `oauth.enabled` is true. */

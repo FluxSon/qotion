@@ -24,6 +24,11 @@ export const DEVICE_WRITE_OPERATIONS: ReadonlySet<string> = new Set([
   "readSetupLink",
   "startSetup",
   "finishSetup",
+  "finishPasswordSetup",
+  "emailSignUp",
+  "emailSignIn",
+  "verifyTwoFactorLogin",
+  "verifyEmail",
 ]);
 
 const SAFE_METHODS = new Set(["GET", "HEAD"]);

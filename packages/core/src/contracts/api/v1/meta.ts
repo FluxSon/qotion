@@ -11,6 +11,10 @@ export const Meta = z
       testAuth: z.boolean(),
       mcp: z.boolean().optional(),
       passkey: z.boolean().optional(),
+      emailPassword: z.boolean().optional(),
+      twoFactor: z.boolean().optional(),
+      allowSignup: z.boolean().optional(),
+      emailVerification: z.boolean().optional(),
     }),
   })
   .meta({

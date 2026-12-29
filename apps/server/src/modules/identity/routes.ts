@@ -12,10 +12,13 @@ import { z } from "zod";
 import { routeSchema } from "../../http/route-doc.ts";
 import { GOOGLE_EMAIL_TAKEN, type Auth } from "../../infra/auth/port.ts";
 import { copySetCookie, landingPath, publicImage, publicUser, toRequest, toWebHeaders } from "./http-adapters.ts";
+import { emailAuthRoutes } from "./auth/routes.ts";
+import type { EmailVerificationService } from "./email-verification.ts";
 import { passkeyRoutes } from "./passkeys/routes.ts";
 import type { PasskeyService } from "./passkeys/service.ts";
 import { pinnedAccount } from "./pinned.ts";
 import { profileRoutes } from "./profile/routes.ts";
+import { securityRoutes } from "./security/routes.ts";
 import type { ProfileService } from "./service.ts";
 import { setupRoutes } from "./setup/routes.ts";
 import type { SetupService } from "./setup/service.ts";
@@ -26,6 +29,7 @@ export interface IdentityRoutesOptions {
   profile: ProfileService;
   passkeys: PasskeyService;
   setup: SetupService;
+  emailVerification?: EmailVerificationService;
 }
 
 const EXAMPLE_USER_ID = "01950000-0000-7000-8000-000000000001";
@@ -82,6 +86,8 @@ function listAccountsRoute(app: FastifyInstance, auth: Auth): void {
             email: a.user.email,
             name: a.user.name,
             image: publicImage(a.user.image),
+            ...(a.user.twoFactorEnabled !== undefined ? { twoFactorEnabled: a.user.twoFactorEnabled } : {}),
+            ...(a.user.emailVerified !== undefined ? { emailVerified: a.user.emailVerified } : {}),
           }),
         ),
       };
@@ -146,6 +152,10 @@ function googleCallbackRoute(app: FastifyInstance, auth: Auth): void {
       if (await deviceIsFull(auth, req)) return reply.code(302).header("location", SIGN_IN_LIMIT_PATH).send();
       const res = await callGoogle(auth, req);
       const location = res !== null && res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+      if (res !== null && location !== null && location.startsWith("/sign-in?two_factor=1")) {
+        copySetCookie(res.headers, reply);
+        return reply.code(302).header("location", location).send();
+      }
       const target = landingPath(location);
       if (res === null || target === null) {
         const failed = location === SIGN_IN_EMAIL_TAKEN_PATH ? SIGN_IN_EMAIL_TAKEN_PATH : SIGN_IN_ERROR_PATH;
@@ -220,5 +230,7 @@ export function identityRoutes(opts: IdentityRoutesOptions): FastifyPluginAsync 
     await app.register(profileRoutes({ auth: opts.auth, profile: opts.profile }));
     await app.register(passkeyRoutes({ auth: opts.auth, passkeys: opts.passkeys }));
     await app.register(setupRoutes({ auth: opts.auth, setup: opts.setup }));
+    await app.register(emailAuthRoutes(opts.auth, opts.emailVerification));
+    await app.register(securityRoutes(opts.auth, opts.emailVerification));
   };
 }

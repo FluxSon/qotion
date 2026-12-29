@@ -1,6 +1,8 @@
 import type { SetupAccount, SetupLinkInfo } from "@tn/core/contracts";
 import { useEffect, useState } from "react";
 import { ApiError } from "../../common/api/index.ts";
+import { navigate } from "../../common/routing/index.ts";
+import { finishPasswordSetup } from "./api.ts";
 import { finishSetup, readSetupLink } from "./passkeyApi.ts";
 import { openNewSession, signInErrorText } from "./useSignIn.ts";
 
@@ -15,6 +17,7 @@ export interface Setup {
   submitting: boolean;
   submitError: string | null;
   submit(account?: SetupAccount): Promise<void>;
+  submitPassword(password: string, account?: SetupAccount): Promise<void>;
 }
 
 const readHash = (): string => window.location.hash.slice(1);
@@ -32,7 +35,6 @@ function useSetupToken(): string {
       window.history.replaceState(window.history.state, "", window.location.pathname);
     };
     take();
-    // A second link opened in the same tab changes only the hash
     window.addEventListener("hashchange", take);
     return () => window.removeEventListener("hashchange", take);
   }, []);
@@ -74,6 +76,23 @@ export function useSetup(): Setup {
     }
   }
 
+  async function submitPassword(password: string, account?: SetupAccount): Promise<void> {
+    setSubmitError(null);
+    setSubmitting(true);
+    try {
+      const res = await finishPasswordSetup({ token, password, ...(account === undefined ? {} : { account }) });
+      if (res.twoFactorRequired) {
+        navigate("/sign-in?two_factor=1", { replace: true });
+        return;
+      }
+      await openNewSession(null, account !== undefined);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "SETUP_LINK_INVALID") setRead({ token, link: { status: "invalid" } });
+      setSubmitError(signInErrorText(err));
+      setSubmitting(false);
+    }
+  }
+
   const link: SetupLinkState = token === "" ? { status: "invalid" } : read?.token === token ? read.link : { status: "loading" };
-  return { link, submitting, submitError, submit };
+  return { link, submitting, submitError, submit, submitPassword };
 }

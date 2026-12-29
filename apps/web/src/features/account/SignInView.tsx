@@ -40,10 +40,9 @@ function useSignInActions(nextParam: string | null): SignInActions {
   }
 
   return {
+    ...base,
     submitting: base.submitting || submitting,
     submitError: submitError ?? base.submitError,
-    google: base.google,
-    passkey: base.passkey,
     test: async (email, name) => {
       setSubmitError(null);
       setSubmitting(true);

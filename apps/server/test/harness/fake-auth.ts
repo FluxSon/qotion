@@ -127,6 +127,54 @@ export function createFakeAuth(): FakeAuth {
       throw new AppError("NOT_FOUND");
     },
 
+    async headersForSession(headers: Headers): Promise<Headers> {
+      return headers;
+    },
+
+    async signUpEmail() {
+      throw new AppError("NOT_FOUND");
+    },
+
+    async signInEmail() {
+      throw new AppError("NOT_FOUND");
+    },
+
+    async verifyTwoFactorLogin() {
+      throw new AppError("NOT_FOUND");
+    },
+
+    async changePassword() {
+      throw new AppError("NOT_FOUND");
+    },
+
+    async listUserSessions() {
+      return [];
+    },
+
+    async revokeUserSession() {
+      throw new AppError("NOT_FOUND");
+    },
+
+    async enableTwoFactor() {
+      throw new AppError("NOT_FOUND");
+    },
+
+    async verifyTwoFactorSetup() {
+      throw new AppError("NOT_FOUND");
+    },
+
+    async disableTwoFactor() {
+      throw new AppError("NOT_FOUND");
+    },
+
+    async generateBackupCodes() {
+      throw new AppError("NOT_FOUND");
+    },
+
+    async finishPasswordSetup() {
+      throw new AppError("NOT_FOUND");
+    },
+
     onUserCreated(fn: (user: AuthUser) => Promise<void>): void {
       userCreatedListeners.push(fn);
     },

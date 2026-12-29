@@ -2,7 +2,7 @@ import { useId, type ReactElement, type Ref } from "react";
 
 export interface SignInFieldProps {
   label: string;
-  type: "email" | "text";
+  type: "email" | "text" | "password";
   name: string;
   placeholder: string;
   autoComplete: string;

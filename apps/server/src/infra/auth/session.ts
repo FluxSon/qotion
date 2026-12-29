@@ -8,7 +8,7 @@ export interface SessionBackend {
   listDeviceSessions(headers: Headers): Promise<
     {
       session: { id: string; createdAt: Date | string };
-      user: { id: string; email: string; name: string; image?: string | null };
+      user: { id: string; email: string; name: string; image?: string | null; twoFactorEnabled?: boolean | null; emailVerified?: boolean | null };
     }[]
   >;
   findSession(sessionId: string): Promise<{ token: string; expiresAt: Date } | null>;
@@ -28,8 +28,22 @@ export interface SessionApiOptions {
   sessionCookieName: string;
 }
 
-export function toAuthUser(u: { id: string; email: string; name: string; image?: string | null }): AuthUser {
-  return { id: UserId.parse(u.id), email: u.email, name: u.name, image: u.image ?? null };
+export function toAuthUser(u: {
+  id: string;
+  email: string;
+  name: string;
+  image?: string | null;
+  twoFactorEnabled?: boolean | null;
+  emailVerified?: boolean | null;
+}): AuthUser {
+  return {
+    id: UserId.parse(u.id),
+    email: u.email,
+    name: u.name,
+    image: u.image ?? null,
+    ...(u.twoFactorEnabled === true || u.twoFactorEnabled === false ? { twoFactorEnabled: u.twoFactorEnabled } : {}),
+    ...(u.emailVerified === true || u.emailVerified === false ? { emailVerified: u.emailVerified } : {}),
+  };
 }
 
 /** An in-app path only: starts with one "/", never "//" or "/\". */
