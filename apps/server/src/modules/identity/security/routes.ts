@@ -34,7 +34,8 @@ function registerPasswordRoute(app: FastifyInstance, auth: Auth): void {
       response: { status: 204, description: "Password changed" }, errors: ["UNAUTHENTICATED", "VALIDATION_FAILED"],
     }),
   }, async (req, reply) => {
-    await auth.changePassword(await pinnedSessionHeaders(auth, req), req.body);
+    const res = await auth.changePassword(await pinnedSessionHeaders(auth, req), req.body);
+    copySetCookie(res.setCookie, reply);
     return reply.code(204).send();
   });
 }
@@ -135,7 +136,11 @@ function registerTwoFactorEnroll(app: FastifyInstance, auth: Auth): void {
       response: { status: 200, schema: TwoFactorEnableResponse, description: "TOTP URI and backup codes", example: { totpURI: "otpauth://totp/Qotion:ada@example.com?secret=JBSWY3DPEHPK3PXP&issuer=Qotion", backupCodes: ["abc-123"] } },
       errors: ["UNAUTHENTICATED", "VALIDATION_FAILED"],
     }),
-  }, async (req) => auth.enableTwoFactor(await pinnedSessionHeaders(auth, req), req.body.password));
+  }, async (req, reply) => {
+    const res = await auth.enableTwoFactor(await pinnedSessionHeaders(auth, req), req.body.password);
+    copySetCookie(res.setCookie, reply);
+    return { totpURI: res.totpURI, backupCodes: res.backupCodes };
+  });
 
   typed.post("/api/v1/me/security/two-factor/verify", {
     config: { rateLimit: SECURITY_RATE_LIMIT },
@@ -146,7 +151,8 @@ function registerTwoFactorEnroll(app: FastifyInstance, auth: Auth): void {
       response: { status: 204, description: "2FA enabled" }, errors: ["UNAUTHENTICATED", "VALIDATION_FAILED"],
     }),
   }, async (req, reply) => {
-    await auth.verifyTwoFactorSetup(await pinnedSessionHeaders(auth, req), req.body.code);
+    const res = await auth.verifyTwoFactorSetup(await pinnedSessionHeaders(auth, req), req.body.code);
+    copySetCookie(res.setCookie, reply);
     return reply.code(204).send();
   });
 }
@@ -161,7 +167,8 @@ function registerTwoFactorManage(app: FastifyInstance, auth: Auth): void {
       response: { status: 204, description: "2FA disabled" }, errors: ["UNAUTHENTICATED", "VALIDATION_FAILED"],
     }),
   }, async (req, reply) => {
-    await auth.disableTwoFactor(await pinnedSessionHeaders(auth, req), req.body.password);
+    const res = await auth.disableTwoFactor(await pinnedSessionHeaders(auth, req), req.body.password);
+    copySetCookie(res.setCookie, reply);
     return reply.code(204).send();
   });
 

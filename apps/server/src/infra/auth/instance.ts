@@ -45,6 +45,7 @@ interface HookState {
   userCreated: ((u: AuthUser) => Promise<void>)[];
   sessionRevoked: ((e: { userId: UserId; sessionId: string }) => Promise<void>)[];
   adminBypass: AsyncLocalStorage<boolean>;
+  suppressSessionRevoked: AsyncLocalStorage<boolean>;
   withBootstrapLock: <T>(fn: () => Promise<T>) => Promise<T>;
 }
 
@@ -79,6 +80,7 @@ function buildHooks(opts: CreateAuthOptions, state: HookState) {
     session: {
       delete: {
         after: async (session: { id: string; userId: string }) => {
+          if (state.suppressSessionRevoked.getStore() === true) return;
           const e = { userId: UserId.parse(session.userId), sessionId: session.id };
           for (const fn of state.sessionRevoked) await fn(e);
         },
@@ -254,7 +256,7 @@ function makeOps(opts: CreateAuthOptions, state: HookState, callCtx: BaCallConte
   return {
     ...createEmailAuthOps(callCtx),
     ...createPasskeyOps(callCtx, opts.db),
-    ...createTwoFactorOps(callCtx),
+    ...createTwoFactorOps(callCtx, (fn) => state.suppressSessionRevoked.run(true, fn)),
     ...createAdminUserOps({
       db: opts.db,
       ctx: callCtx,
@@ -278,7 +280,7 @@ function makeOps(opts: CreateAuthOptions, state: HookState, callCtx: BaCallConte
 export function createAuth(opts: CreateAuthOptions): Auth {
   const baseUrl = opts.betterAuthUrl ?? opts.appUrl;
   const state: HookState = {
-    gate: null, userCreated: [], sessionRevoked: [], adminBypass: new AsyncLocalStorage(), withBootstrapLock: makeBootstrapMutex(),
+    gate: null, userCreated: [], sessionRevoked: [], adminBypass: new AsyncLocalStorage(), suppressSessionRevoked: new AsyncLocalStorage(), withBootstrapLock: makeBootstrapMutex(),
   };
   const prefixes = opts.testAuth ? (opts.extraPlugins ?? []).map((p) => `/api/auth/${p.id}/`) : [];
   const oauthEnabled = opts.oauth?.enabled === true && (opts.isProduction || isMcpResourceSupported(opts.appUrl));

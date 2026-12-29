@@ -6,7 +6,7 @@ export interface EmailAuthOps {
   signUpEmail(headers: Headers, body: { name: string; email: string; password: string }): Promise<{ user: AuthUser; setCookie: Headers }>;
   signInEmail(headers: Headers, body: { email: string; password: string }): Promise<EmailAuthResult>;
   verifyTwoFactorLogin(headers: Headers, body: { code: string; isBackupCode?: boolean; trustDevice?: boolean }): Promise<{ user: AuthUser; setCookie: Headers }>;
-  changePassword(headers: Headers, body: { currentPassword: string; newPassword: string; revokeOtherSessions?: boolean }): Promise<void>;
+  changePassword(headers: Headers, body: { currentPassword: string; newPassword: string; revokeOtherSessions?: boolean }): Promise<{ setCookie: Headers }>;
 }
 
 async function resolveUserAfterVerify(ctx: BaCallContext, headers: Headers, res: { json: unknown; headers: Headers }): Promise<AuthUser> {
@@ -41,12 +41,13 @@ export function createEmailAuthOps(ctx: BaCallContext): EmailAuthOps {
       return { user: await resolveUserAfterVerify(ctx, headers, res), setCookie: res.headers };
     },
     async changePassword(headers, body) {
-      await callBa(ctx, {
+      const res = await callBa(ctx, {
         method: "POST",
         path: "/api/auth/change-password",
         headers,
         body: { currentPassword: body.currentPassword, newPassword: body.newPassword, revokeOtherSessions: body.revokeOtherSessions === true },
       });
+      return { setCookie: res.headers };
     },
   };
 }

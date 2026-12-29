@@ -111,7 +111,7 @@ export interface Auth {
   verifyTwoFactorLogin(headers: Headers, body: { code: string; isBackupCode?: boolean; trustDevice?: boolean }): Promise<{ user: AuthUser; setCookie: Headers }>;
   passkeyAuthOptions(headers: Headers): Promise<{ options: Record<string, unknown>; setCookie: Headers }>;
   passkeyAuthVerify(headers: Headers, body: { response: Record<string, unknown> }): Promise<{ user: AuthUser; setCookie: Headers }>;
-  changePassword(headers: Headers, body: { currentPassword: string; newPassword: string; revokeOtherSessions?: boolean }): Promise<void>;
+  changePassword(headers: Headers, body: { currentPassword: string; newPassword: string; revokeOtherSessions?: boolean }): Promise<{ setCookie: Headers }>;
   listUserSessions(userId: UserId, currentSessionId: string): Promise<UserSessionInfo[]>;
   revokeUserSession(userId: UserId, sessionId: string): Promise<void>;
   listPasskeys(userId: UserId): Promise<PasskeyRecord[]>;
@@ -119,9 +119,9 @@ export interface Auth {
   passkeyRegisterVerify(headers: Headers, body: { response: Record<string, unknown>; name?: string }): Promise<PasskeyRecord>;
   renamePasskey(userId: UserId, input: { id: string; name: string }): Promise<PasskeyRecord>;
   deletePasskey(userId: UserId, id: string): Promise<void>;
-  enableTwoFactor(headers: Headers, password?: string): Promise<{ totpURI: string; backupCodes: string[] }>;
-  verifyTwoFactorSetup(headers: Headers, code: string): Promise<void>;
-  disableTwoFactor(headers: Headers, password?: string): Promise<void>;
+  enableTwoFactor(headers: Headers, password?: string): Promise<{ totpURI: string; backupCodes: string[]; setCookie: Headers }>;
+  verifyTwoFactorSetup(headers: Headers, code: string): Promise<{ setCookie: Headers }>;
+  disableTwoFactor(headers: Headers, password?: string): Promise<{ setCookie: Headers }>;
   generateBackupCodes(headers: Headers, password?: string): Promise<{ backupCodes: string[] }>;
   adminListUsers(): Promise<AdminUserRecord[]>;
   adminCreateUser(body: { name: string; email: string; password: string; role: UserRole }): Promise<AdminUserRecord>;
