@@ -43,11 +43,15 @@ function SecuritySections(props: {
   );
 }
 
+function resolveTwoFactorEnabled(override: { userId: DeviceAccount["userId"]; enabled: boolean } | null, user: DeviceAccount): boolean {
+  return override?.userId === user.userId ? override.enabled : user.twoFactorEnabled === true;
+}
+
 /** Settings, My account: the profile, passkeys, password, 2FA, and active sessions */
 export function AccountTab(): ReactElement {
   const current = useAccountStore((s) => s.current);
   const meta = useAccountStore((s) => s.meta);
-  const [twoFactorOverride, setTwoFactorOverride] = useState<boolean | null>(null);
+  const [twoFactorOverride, setTwoFactorOverride] = useState<{ userId: DeviceAccount["userId"]; enabled: boolean } | null>(null);
   const account = current?.index;
   const userId = current?.user.userId;
   const pin = useMemo(() => (account !== undefined && userId !== undefined ? { account, userId } : null), [account, userId]);
@@ -59,7 +63,6 @@ export function AccountTab(): ReactElement {
   if (current === null || pin === null) return <p className="my-account__hint">Sign in to manage your account.</p>;
   const { user } = current;
   const caps = meta?.capabilities;
-  const twoFactorEnabled = twoFactorOverride ?? user.twoFactorEnabled === true;
 
   return (
     <>
@@ -67,11 +70,11 @@ export function AccountTab(): ReactElement {
       {caps?.passkey === true ? <PasskeysGroup account={pin.account} userId={pin.userId} /> : null}
       <SecuritySections
         pin={pin}
-        twoFactorEnabled={twoFactorEnabled}
+        twoFactorEnabled={resolveTwoFactorEnabled(twoFactorOverride, user)}
         emailPassword={caps?.emailPassword === true}
         twoFactor={caps?.twoFactor === true}
         onTwoFactorChanged={(next) => {
-          setTwoFactorOverride(next);
+          setTwoFactorOverride({ userId: user.userId, enabled: next });
           void accountActions.refreshAccounts();
         }}
       />

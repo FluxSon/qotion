@@ -30,6 +30,7 @@ async function pinnedSessionHeaders(auth: Auth, req: FastifyRequest): Promise<He
 }
 
 const SECURITY_RATE_LIMIT = { bucket: "auth", max: 20, windowMs: 60_000, keyBy: "user" } as const;
+const VERIFY_RESEND_RATE_LIMIT = { bucket: "auth", max: 5, windowMs: 15 * 60_000, keyBy: "user" } as const;
 
 function registerPasswordRoute(app: FastifyInstance, auth: Auth): void {
   app.withTypeProvider<ZodTypeProvider>().post(
@@ -203,7 +204,7 @@ function registerResendVerifyRoute(app: FastifyInstance, auth: Auth, emailVerify
   app.withTypeProvider<ZodTypeProvider>().post(
     "/api/v1/me/security/verify-email/resend",
     {
-      config: { rateLimit: SECURITY_RATE_LIMIT },
+      config: { rateLimit: VERIFY_RESEND_RATE_LIMIT },
       schema: routeSchema({
         operationId: "resendEmailVerification",
         summary: "Resend email verification link",

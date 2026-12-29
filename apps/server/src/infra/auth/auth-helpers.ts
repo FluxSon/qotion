@@ -136,3 +136,51 @@ export function headersForSessionToken(base: Headers, cookieName: string, signed
   next.set("cookie", applySetCookiesToHeader(base.get("cookie"), fake));
   return next;
 }
+
+/** Return a Cookie header with the named cookie removed (case-sensitive). */
+export function stripCookie(cookieHeader: string | null, cookieName: string): string {
+  if (!cookieHeader) return "";
+  const prefix = `${cookieName}=`;
+  return cookieHeader
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => part !== "" && !part.startsWith(prefix))
+    .join("; ");
+}
+
+/** Extract the unsigned session token from a signed `<name>=<token>.<sig>` cookie value. */
+export function extractCookieToken(cookieHeader: string | null, cookieName: string): string | null {
+  if (!cookieHeader) return null;
+  const prefix = `${cookieName}=`;
+  for (const part of cookieHeader.split(";")) {
+    const trimmed = part.trim();
+    if (!trimmed.startsWith(prefix)) continue;
+    try {
+      const raw = decodeURIComponent(trimmed.slice(prefix.length));
+      const dot = raw.lastIndexOf(".");
+      return dot > 0 ? raw.slice(0, dot) : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/** Append a Max-Age=0 Set-Cookie for the old `_multi-` cookie if a response rotated the active session token. */
+export function appendExpiredOldMulti(
+  out: Headers,
+  opts: { oldToken: string | null; cookieName: string; isProduction: boolean },
+): Headers {
+  if (!opts.oldToken) return out;
+  const newToken = out.getSetCookie()
+    .map((line) => extractCookieToken(line.split(";")[0] ?? "", opts.cookieName))
+    .find((t): t is string => t !== null);
+  if (newToken === undefined || newToken === opts.oldToken) return out;
+  const merged = mergeSetCookies(out);
+  const secure = opts.isProduction ? "; Secure" : "";
+  merged.append(
+    "set-cookie",
+    `${opts.cookieName}_multi-${opts.oldToken.toLowerCase()}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax${secure}`,
+  );
+  return merged;
+}

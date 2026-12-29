@@ -92,7 +92,7 @@ export function TwoFactorGroup({ pin, enabled, onChanged }: TwoFactorGroupProps)
           <span className="security__badge">{enabled ? "Enabled" : "Disabled"}</span>
           <input className="settings-input" aria-label="2FA password" type="password" placeholder="Current password (if set)" value={password} onChange={(e) => setPassword(e.target.value)} />
           {!enabled ? (
-            <button type="button" className="settings-btn settings-btn--primary" disabled={busy} onClick={() => void startEnable()}>Enable 2FA</button>
+            <button type="button" className="settings-btn settings-btn--primary" disabled={busy || qrDataUrl !== null} onClick={() => void startEnable()}>Enable 2FA</button>
           ) : (
             <>
               <button type="button" className="settings-btn" disabled={busy} onClick={() => void regenerateCodes()}>Regenerate backup codes</button>

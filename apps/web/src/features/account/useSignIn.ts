@@ -38,13 +38,20 @@ export interface SignInActions {
   test(email: string, name: string): Promise<void>;
 }
 
+function clearTwoFactorParam(search: string): void {
+  const params = new URLSearchParams(search);
+  if (!params.has("two_factor")) return;
+  params.delete("two_factor");
+  const query = params.toString();
+  navigate(query ? `/sign-in?${query}` : "/sign-in", { replace: true });
+}
+
 /** Sign-in submit state and handlers; `nextParam` is the raw (unsafe) `?next=` value. */
 export function useSignIn(nextParam: string | null): SignInActions {
   const location = useLocation();
-  const initialTwoFactor = new URLSearchParams(location.search).get("two_factor") === "1";
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [twoFactorPending, setTwoFactorPending] = useState(initialTwoFactor);
+  const [twoFactorPending, setTwoFactorPending] = useState(() => new URLSearchParams(location.search).get("two_factor") === "1");
 
   async function run(go: () => Promise<void>): Promise<void> {
     setSubmitError(null);
@@ -62,39 +69,18 @@ export function useSignIn(nextParam: string | null): SignInActions {
     submitError,
     twoFactorPending,
     google: () => run(async () => window.location.assign(await accountActions.signInGoogle(safeNext(nextParam)))),
-    passkey: () =>
-      run(async () => {
-        await signInWithPasskey();
-        await openNewSession(nextParam, false);
-      }),
-    emailSignIn: (email, password) =>
-      run(async () => {
-        const res = await signInEmail(email, password);
-        if (res.twoFactorRequired) {
-          setTwoFactorPending(true);
-          setSubmitting(false);
-          return;
-        }
-        await openNewSession(nextParam, false);
-      }),
-    emailSignUp: (name, email, password) =>
-      run(async () => {
-        await signUpEmail(name, email, password);
-        await openNewSession(nextParam, true);
-      }),
-    verifyTwoFactor: (code, isBackupCode) =>
-      run(async () => {
-        await verifyTwoFactorLogin(code, isBackupCode);
-        await openNewSession(nextParam, false);
-      }),
-    cancelTwoFactor: () => {
-      setTwoFactorPending(false);
-      setSubmitError(null);
-    },
-    test: (email, name) =>
-      run(async () => {
-        const result = await accountActions.signInTest(email, name);
-        navigate(landingAfterSignIn({ next: nextParam, ...result }), { replace: true });
-      }),
+    passkey: () => run(async () => { await signInWithPasskey(); await openNewSession(nextParam, false); }),
+    emailSignIn: (email, password) => run(async () => {
+      const res = await signInEmail(email, password);
+      if (res.twoFactorRequired) { setTwoFactorPending(true); setSubmitting(false); return; }
+      await openNewSession(nextParam, false);
+    }),
+    emailSignUp: (name, email, password) => run(async () => { await signUpEmail(name, email, password); await openNewSession(nextParam, true); }),
+    verifyTwoFactor: (code, isBackupCode) => run(async () => { await verifyTwoFactorLogin(code, isBackupCode); await openNewSession(nextParam, false); }),
+    cancelTwoFactor: () => { setTwoFactorPending(false); setSubmitError(null); clearTwoFactorParam(location.search); },
+    test: (email, name) => run(async () => {
+      const result = await accountActions.signInTest(email, name);
+      navigate(landingAfterSignIn({ next: nextParam, ...result }), { replace: true });
+    }),
   };
 }

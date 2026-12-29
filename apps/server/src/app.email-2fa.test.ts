@@ -123,7 +123,7 @@ describe("Email/Password, Setup-Link Password, TOTP 2FA, Google 2FA, and Email V
     mailer = createMemoryMailer(systemClock);
     await db.pool.query(`TRUNCATE TABLE "user", "session", "account", "verification", "passkey", "two_factor", "setup_link", "workspaces" CASCADE`);
     if (app) await app.close();
-    app = await buildApp({ env, db, logger: false, web: { mode: "off" }, ports: { mailer } });
+    app = await buildApp({ env, db, logger: false, web: { mode: "off", webRoot: "", host: "localhost", hmrPort: false, cacheDir: "" }, ports: { mailer } });
   });
 
   afterAll(async () => {

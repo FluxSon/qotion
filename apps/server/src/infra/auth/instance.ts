@@ -11,7 +11,7 @@ import * as identityTables from "../../modules/identity/tables.ts";
 import type { SignupMode } from "../../env.ts";
 import { isLocalAppUrl, supportsPasskeys } from "../../env-exposure.ts";
 import { createEmailAuthOps } from "./auth-email.ts";
-import { headersForSessionToken, type BaCallContext } from "./auth-helpers.ts";
+import { headersForSessionToken, stripCookie, type BaCallContext } from "./auth-helpers.ts";
 import { createUserSessionOps } from "./auth-sessions.ts";
 import { finishPasswordSetupFlow } from "./auth-setup-password.ts";
 import { createTwoFactorOps } from "./auth-two-factor.ts";
@@ -54,7 +54,7 @@ function buildHooks(opts: CreateAuthOptions, state: HookState) {
           const allowed = await signupDecision(opts.signupMode, user.email, {
             verified: user.emailVerified === true,
             gate: state.gate,
-            allowUnverified: ctx?.path === "/sign-up/email",
+            allowUnverified: opts.signupMode.kind === "open" && ctx?.path === "/sign-up/email",
           });
           if (!allowed) throw new APIError("FORBIDDEN", { code: "SIGNUP_CLOSED", message: "Sign-up is closed" });
         },
@@ -131,8 +131,8 @@ function makeOAuthBetterAuth(opts: CreateAuthOptions, state: HookState, resolveC
     ...makeBaseAuthConfig(opts, state),
     hooks: { before: dcrBeforeHook() },
     plugins: [
-      multiSession({ maximumSessions: MAX_DEVICE_ACCOUNTS }),
       twoFactor({ issuer: "Qotion", allowPasswordless: true }),
+      multiSession({ maximumSessions: MAX_DEVICE_ACCOUNTS }),
       jwt(),
       mcpAsPlugin(buildMcpPlugin(opts.appUrl, resolveClaim)),
       ...(opts.extraPlugins ?? []),
@@ -144,8 +144,8 @@ function makePlainBetterAuth(opts: CreateAuthOptions, state: HookState) {
   return betterAuth({
     ...makeBaseAuthConfig(opts, state),
     plugins: [
-      multiSession({ maximumSessions: MAX_DEVICE_ACCOUNTS }),
       twoFactor({ issuer: "Qotion", allowPasswordless: true }),
+      multiSession({ maximumSessions: MAX_DEVICE_ACCOUNTS }),
       ...(opts.extraPlugins ?? []),
     ],
   });
@@ -196,8 +196,12 @@ function makeHeadersForSession(backend: SessionBackend, secret: string, cookieNa
   return async (headers: Headers, sessionId: string): Promise<Headers> => {
     const row = await backend.findSession(sessionId);
     if (!row) return headers;
+    const withoutOldMulti = new Headers(headers);
+    const cleaned = stripCookie(headers.get("cookie"), `${cookieName}_multi-${row.token.toLowerCase()}`);
+    if (cleaned === "") withoutOldMulti.delete("cookie");
+    else withoutOldMulti.set("cookie", cleaned);
     const sig = crypto.createHmac("sha256", secret).update(row.token).digest("base64");
-    return headersForSessionToken(headers, cookieName, encodeURIComponent(`${row.token}.${sig}`));
+    return headersForSessionToken(withoutOldMulti, cookieName, encodeURIComponent(`${row.token}.${sig}`));
   };
 }
 
@@ -270,7 +274,7 @@ export function createAuth(opts: CreateAuthOptions): Auth {
   const cookieName = sessionCookieName(opts.isProduction);
   const backend = createBackend(ba, cookieName);
   const callCtx: BaCallContext = { ba, baseUrl: opts.appUrl };
-  const emailOps = createEmailAuthOps(callCtx);
+  const emailOps = createEmailAuthOps(callCtx, { cookieName, isProduction: opts.isProduction });
   const onCreated = fanOutCreated(state);
   const onRevoked = fanOutRevoked(state);
   const passkeys = !supportsPasskeys(opts.appUrl) ? undefined : createPasskeys({ ...opts, baseConfig: (orm) => makeBaseAuthConfig(opts, state, orm), onUserCreated: onCreated });
@@ -285,7 +289,7 @@ export function createAuth(opts: CreateAuthOptions): Auth {
     headersForSession: makeHeadersForSession(backend, opts.secret, cookieName),
     ...emailOps,
     ...createUserSessionOps(opts.db, onRevoked),
-    ...createTwoFactorOps(callCtx, (fn) => state.suppressSessionRevoked.run(true, fn)),
+    ...createTwoFactorOps(callCtx, { cookieName, isProduction: opts.isProduction, runWithSessionRotation: (fn) => state.suppressSessionRevoked.run(true, fn) }),
     finishPasswordSetup: (headers, input) => finishPasswordSetupFlow(
       { db: opts.db, baseConfig: (orm) => makeBaseAuthConfig(opts, state, orm), onUserCreated: onCreated, signInEmail: (h, b) => emailOps.signInEmail(h, b), onSessionsRevoked: async (userId, ids) => { for (const sessionId of ids) await onRevoked({ userId, sessionId }); } },
       headers,

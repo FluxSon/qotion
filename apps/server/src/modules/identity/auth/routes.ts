@@ -138,7 +138,7 @@ export function emailAuthRoutes(auth: Auth, emailVerify?: EmailVerificationServi
         }),
       },
       async (req, reply) => {
-        if (!emailVerify) return reply.code(404).send();
+        if (!emailVerify?.enabled) return reply.code(404).send();
         await emailVerify.verifyToken(req.body.token);
         return reply.code(204).send();
       },

@@ -1,5 +1,14 @@
 import { AppError } from "../../errors.ts";
-import { applySetCookiesToHeader, callBa, isRecord, parseAuthUserFromJson, type BaCallContext } from "./auth-helpers.ts";
+import {
+  appendExpiredOldMulti,
+  applySetCookiesToHeader,
+  callBa,
+  extractCookieToken,
+  isRecord,
+  parseAuthUserFromJson,
+  stripCookie,
+  type BaCallContext,
+} from "./auth-helpers.ts";
 import type { AuthUser, EmailAuthResult } from "./port.ts";
 
 export interface EmailAuthOps {
@@ -22,7 +31,10 @@ async function resolveUserAfterVerify(ctx: BaCallContext, headers: Headers, res:
   return parseAuthUserFromJson(userRaw);
 }
 
-export function createEmailAuthOps(ctx: BaCallContext): EmailAuthOps {
+export function createEmailAuthOps(
+  ctx: BaCallContext,
+  opts: { cookieName: string; isProduction: boolean },
+): EmailAuthOps {
   return {
     async signUpEmail(headers, body) {
       const res = await callBa(ctx, { method: "POST", path: "/api/auth/sign-up/email", headers, body });
@@ -36,18 +48,23 @@ export function createEmailAuthOps(ctx: BaCallContext): EmailAuthOps {
       return { twoFactorRequired: false, user: parseAuthUserFromJson(obj.user), setCookie: res.headers };
     },
     async verifyTwoFactorLogin(headers, body) {
+      const stripped = new Headers(headers);
+      const filtered = stripCookie(headers.get("cookie"), opts.cookieName);
+      if (filtered === "") stripped.delete("cookie");
+      else stripped.set("cookie", filtered);
       const path = body.isBackupCode === true ? "/api/auth/two-factor/verify-backup-code" : "/api/auth/two-factor/verify-totp";
-      const res = await callBa(ctx, { method: "POST", path, headers, body: { code: body.code, trustDevice: body.trustDevice === true } });
-      return { user: await resolveUserAfterVerify(ctx, headers, res), setCookie: res.headers };
+      const res = await callBa(ctx, { method: "POST", path, headers: stripped, body: { code: body.code, trustDevice: body.trustDevice === true } });
+      return { user: await resolveUserAfterVerify(ctx, stripped, res), setCookie: res.headers };
     },
     async changePassword(headers, body) {
+      const oldToken = extractCookieToken(headers.get("cookie"), opts.cookieName);
       const res = await callBa(ctx, {
         method: "POST",
         path: "/api/auth/change-password",
         headers,
         body: { currentPassword: body.currentPassword, newPassword: body.newPassword, revokeOtherSessions: body.revokeOtherSessions === true },
       });
-      return { setCookie: res.headers };
+      return { setCookie: appendExpiredOldMulti(res.headers, { oldToken, cookieName: opts.cookieName, isProduction: opts.isProduction }) };
     },
   };
 }

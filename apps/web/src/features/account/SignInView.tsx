@@ -11,7 +11,7 @@ import "./SignIn.css";
 
 const GOOGLE_MESSAGE = "Google sign-in didn't work. Please try again.";
 const EMAIL_TAKEN_MESSAGE =
-  "There is already an account with this email, and it isn't connected to Google. Sign in to it with your passkey instead.";
+  "There is already an account with this email, and it isn't connected to Google. Sign in to it with your password or passkey instead.";
 
 function queryErrorMessage(code: string | null): string | null {
   if (code === null) return null;
