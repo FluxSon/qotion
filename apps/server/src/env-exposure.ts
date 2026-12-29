@@ -61,11 +61,19 @@ function isProductionAppUrl(appUrl: string, localRelease: boolean): boolean {
   return new URL(appUrl).protocol === "https:" || (localRelease && isLocalAppUrl(appUrl));
 }
 
+function validateProductionUrls(opts: { appUrl: string; betterAuthUrl?: string; localRelease: boolean; errors: Set<string> }): void {
+  if (!isProductionAppUrl(opts.appUrl, opts.localRelease)) opts.errors.add("APP_URL");
+  if (opts.betterAuthUrl !== undefined && !isProductionAppUrl(opts.betterAuthUrl, opts.localRelease)) {
+    opts.errors.add("BETTER_AUTH_URL");
+  }
+}
+
 export function validateExposure(opts: {
   nodeEnv: NodeEnv;
   rawNodeEnv: NodeEnv | undefined;
   host: string;
   appUrl: string;
+  betterAuthUrl?: string;
   testAuthEnabled: boolean;
   tailnetFlag: boolean;
   localRelease: boolean;
@@ -73,7 +81,7 @@ export function validateExposure(opts: {
 }): void {
   const { nodeEnv, host, appUrl, testAuthEnabled, errors } = opts;
   const production = nodeEnv === "production";
-  if (production && !isProductionAppUrl(appUrl, opts.localRelease)) errors.add("APP_URL");
+  if (production) validateProductionUrls(opts);
   const exposed = !isLoopbackHost(host) || !isLocalAppUrl(appUrl);
   if (exposed && tailnetPreviewAllowed(opts)) return;
   if (!production && exposed) errors.add("NODE_ENV");

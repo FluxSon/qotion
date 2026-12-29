@@ -101,9 +101,9 @@ function CreateUserForm({ pin, onCreated }: { pin: Pin; onCreated(): Promise<voi
     <SettingsGroup title="Add user">
       <form className="admin-users__form" onSubmit={(e) => void submit(e)}>
         <div className="admin-users__inline">
-          <input className="settings-input" placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} />
-          <input className="settings-input" type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <select className="settings-input" value={role} onChange={(e) => setRole(e.target.value === "admin" ? "admin" : "user")}>
+          <input className="settings-input" aria-label="Full name" placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} />
+          <input className="settings-input" aria-label="Email" type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <select className="settings-input" aria-label="Role" value={role} onChange={(e) => setRole(e.target.value === "admin" ? "admin" : "user")}>
             <option value="user">User</option>
             <option value="admin">Admin</option>
           </select>
@@ -111,6 +111,7 @@ function CreateUserForm({ pin, onCreated }: { pin: Pin; onCreated(): Promise<voi
         <div className="admin-users__inline">
           <input
             className="settings-input"
+            aria-label="Temporary password"
             type="text"
             placeholder={`Temporary password (${MIN_PASSWORD_LENGTH}+ chars)`}
             value={password}
@@ -144,7 +145,7 @@ function UserRow(props: {
   isSelf: boolean;
   isLastAdmin: boolean;
   busy: boolean;
-  onAction(fn: () => Promise<unknown>, okMessage: string): void;
+  onAction(fn: () => Promise<unknown>, okMessage: string, selfAffected?: boolean): void;
 }): ReactElement {
   const { u, pin, isSelf, isLastAdmin, busy, onAction } = props;
   const nextRole: UserRole = u.role === "admin" ? "user" : "admin";
@@ -162,10 +163,10 @@ function UserRow(props: {
         </span>
       </div>
       <div className="admin-users__inline">
-        <button type="button" className="settings-btn" disabled={busy || (isLastAdmin && nextRole !== "admin")} onClick={() => onAction(() => adminUsersApi.setRole(pin, u.id, nextRole), `Role updated to ${nextRole}`)}>
+        <button type="button" className="settings-btn" disabled={busy || (isLastAdmin && nextRole !== "admin")} onClick={() => onAction(() => adminUsersApi.setRole(pin, u.id, nextRole), `Role updated to ${nextRole}`, isSelf && nextRole !== "admin")}>
           Make {nextRole}
         </button>
-        <button type="button" className="settings-btn" disabled={busy || (!u.banned && isLastAdmin)} onClick={() => onAction(() => (u.banned ? adminUsersApi.unban(pin, u.id) : adminUsersApi.ban(pin, u.id)), u.banned ? "User unbanned" : "User banned")}>
+        <button type="button" className="settings-btn" disabled={busy || (!u.banned && isLastAdmin)} onClick={() => onAction(() => (u.banned ? adminUsersApi.unban(pin, u.id) : adminUsersApi.ban(pin, u.id)), u.banned ? "User unbanned" : "User banned", isSelf && !u.banned)}>
           {u.banned ? "Unban" : "Ban"}
         </button>
         <button type="button" className="settings-btn" disabled={busy} onClick={() => onAction(() => adminUsersApi.revokeSessions(pin, u.id), "Sessions revoked")}>
@@ -215,13 +216,13 @@ export function UsersTab(): ReactElement {
 
   const activeAdminCount = users.filter((u) => u.role === "admin" && !u.banned).length;
 
-  async function runAction(fn: () => Promise<unknown>, okMessage: string, selfDemoted = false): Promise<void> {
+  async function runAction(fn: () => Promise<unknown>, okMessage: string, selfAffected = false): Promise<void> {
     setBusy(true);
     setError(null);
     try {
       await fn();
       toastStore.show({ message: okMessage });
-      if (selfDemoted) await accountActions.boot();
+      if (selfAffected) await accountActions.refreshAccounts();
       else await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Action failed.");
@@ -244,7 +245,7 @@ export function UsersTab(): ReactElement {
               isSelf={u.id === current.user.userId}
               isLastAdmin={u.role === "admin" && !u.banned && activeAdminCount <= 1}
               busy={busy}
-              onAction={(fn, msg) => void runAction(fn, msg, u.id === current.user.userId && u.role === "admin" && msg.includes("user"))}
+              onAction={(fn, msg, selfAffected) => void runAction(fn, msg, selfAffected)}
             />
           ))}
           {error !== null ? <p className="admin-users__error" role="alert">{error}</p> : null}

@@ -18,7 +18,7 @@ export const SessionIdParam = z
   .object({
     sessionId: z.string().min(1).max(128),
   })
-  .meta({ id: "SessionIdParam", description: "Session identifier" });
+  .meta({ description: "Session identifier" });
 
 export const SessionInfo = z
   .object({
@@ -43,7 +43,7 @@ export const PasskeyIdParam = z
   .object({
     passkeyId: z.string().min(1).max(128),
   })
-  .meta({ id: "PasskeyIdParam", description: "Passkey identifier" });
+  .meta({ description: "Passkey identifier" });
 
 export const PasskeyInfo = z
   .object({

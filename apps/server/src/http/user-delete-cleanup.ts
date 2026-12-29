@@ -13,12 +13,14 @@ import { deleteWorkspaceRow } from "../modules/workspaces/index.ts";
 
 async function assertCanDeleteUser(client: PoolClient, userId: UserId): Promise<void> {
   await client.query("SELECT pg_advisory_xact_lock(71001)");
-  const target = await client.query<{ role: string; banned: boolean | null }>(
-    `SELECT role, banned FROM "user" WHERE id = $1 FOR UPDATE`,
+  const target = await client.query<{ role: string; banned: boolean | null; ban_expires: Date | null }>(
+    `SELECT role, banned, ban_expires FROM "user" WHERE id = $1 FOR UPDATE`,
     [userId],
   );
-  if (target.rows.length === 0) throw new AppError("NOT_FOUND");
-  if (target.rows[0]?.role === "admin" && target.rows[0]?.banned !== true) {
+  const row = target.rows[0];
+  if (!row) throw new AppError("NOT_FOUND");
+  const targetIsActiveAdmin = row.role === "admin" && (row.banned !== true || (row.ban_expires !== null && new Date(row.ban_expires).getTime() <= Date.now()));
+  if (targetIsActiveAdmin) {
     const admins = await client.query<{ total: string }>(
       `SELECT count(*)::text AS total FROM "user" WHERE role = 'admin' AND (banned IS DISTINCT FROM true OR (ban_expires IS NOT NULL AND ban_expires <= now()))`,
     );
@@ -109,6 +111,9 @@ export async function prepareUserDeletion(db: Db, blob: BlobStore, userId: UserI
     await client.query("BEGIN");
     await assertCanDeleteUser(client, userId);
     await clearUserRowsAndReassign(client, userId);
+    await client.query(`DELETE FROM session WHERE user_id = $1`, [userId]);
+    const deleted = await client.query(`DELETE FROM "user" WHERE id = $1 RETURNING id`, [userId]);
+    if (deleted.rows.length === 0) throw new AppError("NOT_FOUND");
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK");

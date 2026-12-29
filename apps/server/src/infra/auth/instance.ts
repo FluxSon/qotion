@@ -30,7 +30,6 @@ export interface CreateAuthOptions {
   betterAuthUrl?: string;
   trustedOrigins?: string[];
   allowPublicSignup?: boolean;
-  enableRateLimit?: boolean;
   secret: string;
   isProduction: boolean;
   google: { clientId: string; clientSecret: string } | null;

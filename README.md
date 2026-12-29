@@ -119,6 +119,10 @@ Open `http://localhost:3000` in Chrome or Firefox and create your admin account.
 | `ALLOW_PUBLIC_SIGNUP` | Default `false`. After the first admin is created, only admins or invited users may create accounts. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional. When both are set, Google OAuth sign-in is enabled and shown on the login screen. |
 
+> **Upgrading from an existing 0.0.2 database:** Existing users default to the `user` role. Promote your first admin once with:
+> `UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';`
+> **Passkeys & `TRUSTED_ORIGINS`:** WebAuthn `rpID` is pinned to `BETTER_AUTH_URL`'s hostname, so passkeys work on that host and its subdomains.
+
 - **First time?** Follow the [install guide](docs/ops/install.md) step by step.
 - **Sharing with a team?** [Serve it over HTTPS with Tailscale](docs/ops/install.md#5-share-it-with-your-team-over-https-tailscale), without exposing it to the internet.
 - **Coming from Notion?** Open **Templates → Import from Notion**, and your own AI app copies a page over with its text, databases and views. Admins can also [import a database from the command line](docs/ops/import.md).

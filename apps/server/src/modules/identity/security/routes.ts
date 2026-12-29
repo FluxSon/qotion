@@ -23,8 +23,11 @@ async function pinnedSessionHeaders(auth: Auth, req: FastifyRequest): Promise<He
   return auth.headersForSession(headers, resolved.sessionId);
 }
 
+const SECURITY_RATE_LIMIT = { bucket: "auth", max: 20, windowMs: 60_000, keyBy: "user" } as const;
+
 function registerPasswordRoute(app: FastifyInstance, auth: Auth): void {
   app.withTypeProvider<ZodTypeProvider>().post("/api/v1/me/security/password", {
+    config: { rateLimit: SECURITY_RATE_LIMIT },
     schema: routeSchema({
       operationId: "changePassword", summary: "Change password", description: "Changes the signed-in user's password.",
       tags: ["security"], auth: "session", body: ChangePasswordRequest,
@@ -124,6 +127,7 @@ function registerPasskeyEnroll(app: FastifyInstance, auth: Auth): void {
 function registerTwoFactorEnroll(app: FastifyInstance, auth: Auth): void {
   const typed = app.withTypeProvider<ZodTypeProvider>();
   typed.post("/api/v1/me/security/two-factor/enable", {
+    config: { rateLimit: SECURITY_RATE_LIMIT },
     schema: routeSchema({
       operationId: "enableTwoFactor", summary: "Start TOTP 2FA enrollment",
       description: "Returns a TOTP URI for local QR rendering and single-use backup codes.",
@@ -134,6 +138,7 @@ function registerTwoFactorEnroll(app: FastifyInstance, auth: Auth): void {
   }, async (req) => auth.enableTwoFactor(await pinnedSessionHeaders(auth, req), req.body.password));
 
   typed.post("/api/v1/me/security/two-factor/verify", {
+    config: { rateLimit: SECURITY_RATE_LIMIT },
     schema: routeSchema({
       operationId: "verifyTwoFactorSetup", summary: "Confirm TOTP 2FA enrollment",
       description: "Verifies a 6-digit TOTP code to finalize 2FA setup.",
@@ -149,6 +154,7 @@ function registerTwoFactorEnroll(app: FastifyInstance, auth: Auth): void {
 function registerTwoFactorManage(app: FastifyInstance, auth: Auth): void {
   const typed = app.withTypeProvider<ZodTypeProvider>();
   typed.post("/api/v1/me/security/two-factor/disable", {
+    config: { rateLimit: SECURITY_RATE_LIMIT },
     schema: routeSchema({
       operationId: "disableTwoFactor", summary: "Disable TOTP 2FA", description: "Disables two-factor authentication for the signed-in user.",
       tags: ["security"], auth: "session", body: TwoFactorPasswordRequest,
@@ -160,6 +166,7 @@ function registerTwoFactorManage(app: FastifyInstance, auth: Auth): void {
   });
 
   typed.post("/api/v1/me/security/two-factor/backup-codes", {
+    config: { rateLimit: SECURITY_RATE_LIMIT },
     schema: routeSchema({
       operationId: "regenerateBackupCodes", summary: "Regenerate 2FA backup codes",
       description: "Generates a new set of single-use backup codes.",

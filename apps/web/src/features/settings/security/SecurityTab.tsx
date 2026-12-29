@@ -142,11 +142,12 @@ export function SecurityTab(): ReactElement {
       <PasswordSection pin={pin} />
       <PasskeysSection pin={pin} />
       <TwoFactorSection
+        key={current.user.userId}
         pin={pin}
         enabled={twoFactorEnabled}
         onChanged={(next) => {
           setTwoFactorOverride(next);
-          void accountActions.boot();
+          void accountActions.refreshAccounts();
         }}
       />
       <SessionsSection pin={pin} />

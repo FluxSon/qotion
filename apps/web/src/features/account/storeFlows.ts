@@ -95,6 +95,21 @@ function syncLastWorkspace(
     });
 }
 
+export async function runRefreshAccounts(ctx: StoreContext): Promise<void> {
+  const accounts = await ctx.apiClient.listAccounts();
+  const prev = ctx.getState().current;
+  if (prev === null) {
+    ctx.setState({ accounts });
+    return;
+  }
+  const match = accounts.find((a) => a.userId === prev.user.userId);
+  if (match === undefined) {
+    ctx.setState({ accounts, current: null, workspaces: [], lastWorkspaceId: null, workspace: null, status: "signed-out" });
+    return;
+  }
+  ctx.setState({ accounts, current: { index: match.index, user: match } });
+}
+
 export async function runBoot(ctx: StoreContext): Promise<void> {
   // The loaded workspace belongs to the account shown before: never keep it across a boot.
   ctx.setState({ status: "loading", error: null, workspace: null });

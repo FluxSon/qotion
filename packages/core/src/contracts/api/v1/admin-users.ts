@@ -13,7 +13,7 @@ export const AdminUserIdParam = z
   .object({
     userId: UserId,
   })
-  .meta({ id: "AdminUserIdParam", description: "Target user identifier" });
+  .meta({ description: "Target user identifier" });
 
 export const AdminUserSummary = z
   .object({

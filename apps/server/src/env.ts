@@ -168,14 +168,15 @@ function resolveAuthConfig(
   base: { appUrl: string; betterAuthUrl: string; nodeEnv: Env["nodeEnv"] },
   errors: Set<string>,
 ) {
+  const signupMode = resolveSignupMode(s.SIGNUP_MODE, s.ALLOW_PUBLIC_SIGNUP, errors);
   return {
     betterAuthSecret: resolveSecret({ key: "BETTER_AUTH_SECRET", raw: s.BETTER_AUTH_SECRET, nodeEnv: base.nodeEnv, errors }),
     betterAuthUrl: base.betterAuthUrl,
     trustedOrigins: resolveTrustedOrigins({ appUrl: base.appUrl, betterAuthUrl: base.betterAuthUrl, raw: s.TRUSTED_ORIGINS, nodeEnv: base.nodeEnv, errors }),
-    allowPublicSignup: s.ALLOW_PUBLIC_SIGNUP === "1" || s.ALLOW_PUBLIC_SIGNUP === "true",
+    allowPublicSignup: signupMode.kind === "open",
     inviteSecret: resolveSecret({ key: "INVITE_SECRET", raw: s.INVITE_SECRET, nodeEnv: base.nodeEnv, errors }),
     google: resolveGoogle(s, errors),
-    signupMode: resolveSignupMode(s.SIGNUP_MODE, s.ALLOW_PUBLIC_SIGNUP, errors),
+    signupMode,
   };
 }
 
@@ -195,6 +196,7 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     rawNodeEnv: s.NODE_ENV,
     host: base.host,
     appUrl: base.appUrl,
+    betterAuthUrl: base.betterAuthUrl,
     testAuthEnabled: base.testAuthEnabled,
     tailnetFlag: s.TEST_AUTH_TAILNET === "1" || s.TEST_AUTH_TAILNET === "true",
     localRelease: s.LOCAL_RELEASE === "1" || s.LOCAL_RELEASE === "true",

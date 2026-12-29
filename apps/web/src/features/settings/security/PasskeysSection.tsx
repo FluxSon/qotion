@@ -86,6 +86,7 @@ export function PasskeysSection({ pin }: { pin: Pin }): ReactElement {
           <div className="security__inline">
             <input
               className="settings-input"
+              aria-label="Passkey name"
               type="text"
               placeholder="Passkey name (optional)"
               value={newName}

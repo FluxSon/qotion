@@ -10,6 +10,7 @@ import {
   runBoot,
   runEnterWorkspace,
   runFinishGoogle,
+  runRefreshAccounts,
   runSignInTest,
   runSignOut,
   type SignInTestResult,
@@ -23,6 +24,8 @@ export interface AccountStore {
   subscribe(listener: () => void): () => void;
   actions: {
     boot(): Promise<void>;
+    /** Refreshes `accounts` and `current.user` in-place without wiping the open workspace or switching accounts. */
+    refreshAccounts(): Promise<void>;
     /** Fetches `meta` if a path that skips `boot` (a direct workspace load) left it empty. Rejects if the fetch fails. */
     loadMeta(): Promise<void>;
     signInTest(email: string, name: string): Promise<SignInTestResult>;
@@ -178,6 +181,7 @@ export function createAccountStore(deps: { api?: AccountApi; watchSession?: bool
     subscribe: ctx.subscribe,
     actions: {
       boot: () => runBoot(ctx),
+      refreshAccounts: () => runRefreshAccounts(ctx),
       loadMeta: () => {
         if (state.meta !== null) return Promise.resolve();
         metaLoad ??= apiClient

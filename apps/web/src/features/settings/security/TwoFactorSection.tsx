@@ -24,7 +24,7 @@ function QrSetupPanel(props: {
       <img className="security__qr" src={props.qrDataUrl} alt="TOTP QR code" />
       {props.totpUri !== null ? <span className="security__uri">{props.totpUri}</span> : null}
       <div className="security__inline">
-        <input className="settings-input" type="text" inputMode="numeric" placeholder="123456" value={props.code} onChange={(e) => props.onCodeChange(e.target.value)} />
+        <input className="settings-input" aria-label="Verification code" type="text" inputMode="numeric" placeholder="123456" value={props.code} onChange={(e) => props.onCodeChange(e.target.value)} />
         <button type="button" className="settings-btn settings-btn--primary" disabled={props.busy || props.code.trim().length < 6} onClick={props.onVerify}>
           Verify &amp; enable
         </button>
@@ -90,7 +90,7 @@ export function TwoFactorSection({ pin, enabled, onChanged }: TwoFactorSectionPr
       <div className="security__form">
         <div className="security__inline">
           <span className="security__badge">{enabled ? "Enabled" : "Disabled"}</span>
-          <input className="settings-input" type="password" placeholder="Current password (if set)" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <input className="settings-input" aria-label="Current password" type="password" placeholder="Current password (if set)" value={password} onChange={(e) => setPassword(e.target.value)} />
           {!enabled ? (
             <button type="button" className="settings-btn settings-btn--primary" disabled={busy} onClick={() => void startEnable()}>Enable 2FA</button>
           ) : (

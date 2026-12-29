@@ -67,7 +67,7 @@ async function setRoleImpl(db: Pick<Db, "orm">, userId: UserId, role: UserRole):
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${ADMIN_LOCK_ID})`);
     const [target] = await tx.select(adminUserColumns).from(userTable).where(eq(userTable.id, userId)).limit(1);
     if (!target) throw new AppError("NOT_FOUND");
-    if (normalizeRole(target.role) === "admin" && role !== "admin" && (await countActiveAdmins({ orm: tx })) <= 1) {
+    if (normalizeRole(target.role) === "admin" && !isUserBanned(target) && role !== "admin" && (await countActiveAdmins({ orm: tx })) <= 1) {
       throw new AppError("LAST_ADMIN", "Cannot demote the last remaining admin");
     }
     const [updated] = await tx.update(userTable).set({ role }).where(eq(userTable.id, userId)).returning(adminUserColumns);
@@ -81,7 +81,7 @@ async function banUserImpl(deps: AdminOpsDeps, userId: UserId, reason?: string):
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${ADMIN_LOCK_ID})`);
     const [target] = await tx.select(adminUserColumns).from(userTable).where(eq(userTable.id, userId)).limit(1);
     if (!target) throw new AppError("NOT_FOUND");
-    if (normalizeRole(target.role) === "admin" && (await countActiveAdmins({ orm: tx })) <= 1) {
+    if (normalizeRole(target.role) === "admin" && !isUserBanned(target) && (await countActiveAdmins({ orm: tx })) <= 1) {
       throw new AppError("LAST_ADMIN", "Cannot ban the last remaining admin");
     }
     const [updated] = await tx.update(userTable).set({ banned: true, banReason: reason ?? null, banExpires: null }).where(eq(userTable.id, userId)).returning(adminUserColumns);
@@ -99,7 +99,7 @@ async function deleteUserImpl(deps: AdminOpsDeps, userId: UserId): Promise<void>
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${ADMIN_LOCK_ID})`);
     const [target] = await tx.select(adminUserColumns).from(userTable).where(eq(userTable.id, userId)).limit(1);
     if (!target) throw new AppError("NOT_FOUND");
-    if (normalizeRole(target.role) === "admin" && (await countActiveAdmins({ orm: tx })) <= 1) {
+    if (normalizeRole(target.role) === "admin" && !isUserBanned(target) && (await countActiveAdmins({ orm: tx })) <= 1) {
       throw new AppError("LAST_ADMIN", "Cannot delete the last remaining admin");
     }
     const sessions = await tx.delete(sessionTable).where(eq(sessionTable.userId, userId)).returning({ id: sessionTable.id });

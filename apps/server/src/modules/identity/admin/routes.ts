@@ -128,7 +128,10 @@ function registerRevokeAndDelete(app: FastifyInstance, opts: AdminUsersRoutesOpt
   }, async (req, reply) => {
     const adminId = await requireAdmin(auth, req);
     if (adminId === req.params.userId) throw new AppError("FORBIDDEN", "Cannot delete your own account");
-    if (opts.beforeDeleteUser) await opts.beforeDeleteUser(req.params.userId);
+    if (opts.beforeDeleteUser) {
+      await opts.beforeDeleteUser(req.params.userId);
+      return reply.code(204).send();
+    }
     await auth.adminDeleteUser(req.params.userId);
     return reply.code(204).send();
   });

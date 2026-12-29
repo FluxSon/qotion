@@ -120,6 +120,7 @@ describe("loadEnv", () => {
     ["production change-me secret", { ...PROD_BASE, INVITE_SECRET: "please-change-me-00000000000000000000" }, ["INVITE_SECRET"]],
     ["development change-me secret", { DATABASE_URL: DB, BETTER_AUTH_SECRET: "change-me-please" }, ["BETTER_AUTH_SECRET"]],
     ["production non-https APP_URL", { ...PROD_BASE, APP_URL: "http://app.example.com" }, ["APP_URL"]],
+    ["production non-https BETTER_AUTH_URL", { ...PROD_BASE, BETTER_AUTH_URL: "http://auth.example.com" }, ["BETTER_AUTH_URL"]],
     ["production http look-alike of localhost", { ...PROD_BASE, APP_URL: "http://localhost.example.com", LOCAL_RELEASE: "1" }, ["APP_URL"]],
     ["production http localhost without LOCAL_RELEASE", { ...PROD_BASE, APP_URL: undefined, HOST: "0.0.0.0" }, ["APP_URL"]],
     ["production MAILER=memory", { ...PROD_BASE, MAILER: "memory" }, ["MAILER"]],

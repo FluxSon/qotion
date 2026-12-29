@@ -2,9 +2,10 @@ import { and, desc, eq } from "drizzle-orm";
 import type { UserId } from "@tn/core/contracts";
 import type { Db } from "../../db/client.ts";
 import { AppError } from "../../errors.ts";
-import { passkey as passkeyTable } from "../../modules/identity/tables.ts";
+import { passkey as passkeyTable, session as sessionTable } from "../../modules/identity/tables.ts";
 import { applySetCookiesToHeader, callBa, isRecord, parseAuthUserFromJson, type BaCallContext } from "./auth-helpers.ts";
 import type { AuthUser, PasskeyRecord } from "./port.ts";
+import { isUserBanned } from "./session.ts";
 
 const passkeyCols = {
   id: passkeyTable.id,
@@ -28,18 +29,24 @@ export interface PasskeyOps {
   deletePasskey(userId: UserId, id: string): Promise<void>;
 }
 
-async function verifyAuthAssertion(ctx: BaCallContext, headers: Headers, response: Record<string, unknown>) {
-  const res = await callBa(ctx, { method: "POST", path: "/api/auth/passkey/verify-authentication", headers, body: { response } });
+async function verifyAuthAssertion(ctx: BaCallContext, db: Pick<Db, "orm">, input: { headers: Headers; response: Record<string, unknown> }) {
+  const res = await callBa(ctx, { method: "POST", path: "/api/auth/passkey/verify-authentication", headers: input.headers, body: { response: input.response } });
   const obj = isRecord(res.json) ? res.json : {};
   let userRaw = obj.user;
   if (!isRecord(userRaw)) {
-    const merged = new Headers(headers);
-    merged.set("cookie", applySetCookiesToHeader(headers.get("cookie"), res.headers));
+    const merged = new Headers(input.headers);
+    merged.set("cookie", applySetCookiesToHeader(input.headers.get("cookie"), res.headers));
     const sessionRes = await callBa(ctx, { method: "GET", path: "/api/auth/get-session", headers: merged });
     userRaw = isRecord(sessionRes.json) ? sessionRes.json.user : undefined;
   }
   if (!isRecord(userRaw)) throw new AppError("UNAUTHENTICATED", "Passkey authentication failed");
-  return { user: parseAuthUserFromJson(userRaw), setCookie: res.headers };
+  const user = parseAuthUserFromJson(userRaw);
+  const banned = userRaw.banned === true || (typeof userRaw.banExpires === "string" || userRaw.banExpires instanceof Date);
+  if (banned && isUserBanned({ banned: userRaw.banned === true, banExpires: typeof userRaw.banExpires === "string" || userRaw.banExpires instanceof Date ? userRaw.banExpires : null })) {
+    await db.orm.delete(sessionTable).where(eq(sessionTable.userId, user.id));
+    throw new AppError("FORBIDDEN", "Account is banned");
+  }
+  return { user, setCookie: res.headers };
 }
 
 async function verifyRegistration(ctx: BaCallContext, db: Pick<Db, "orm">, input: { headers: Headers; response: Record<string, unknown>; name?: string }) {
@@ -64,7 +71,7 @@ export function createPasskeyOps(ctx: BaCallContext, db: Pick<Db, "orm">): Passk
       if (!isRecord(res.json)) throw new AppError("INTERNAL", "Invalid passkey options");
       return { options: res.json, setCookie: res.headers };
     },
-    passkeyAuthVerify: (headers, body) => verifyAuthAssertion(ctx, headers, body.response),
+    passkeyAuthVerify: (headers, body) => verifyAuthAssertion(ctx, db, { headers, response: body.response }),
     async listPasskeys(userId) {
       const rows = await db.orm.select(passkeyCols).from(passkeyTable).where(eq(passkeyTable.userId, userId)).orderBy(desc(passkeyTable.createdAt));
       return rows.map(toPasskeyRecord);
