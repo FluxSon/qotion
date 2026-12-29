@@ -10,7 +10,7 @@ import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from "fastif
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { routeSchema } from "../../http/route-doc.ts";
-import type { Auth } from "../../infra/auth/port.ts";
+import { GOOGLE_EMAIL_TAKEN, type Auth } from "../../infra/auth/port.ts";
 import { copySetCookie, landingPath, publicImage, publicUser, toRequest, toWebHeaders } from "./http-adapters.ts";
 import { passkeyRoutes } from "./passkeys/routes.ts";
 import type { PasskeyService } from "./passkeys/service.ts";
@@ -32,6 +32,7 @@ const EXAMPLE_USER = { id: EXAMPLE_USER_ID, email: "ada@example.com", name: "Ada
 /** Fixed app path the callback sends the browser to on failure (the success path is `SIGN_IN_DONE_PATH`). */
 const SIGN_IN_ERROR_PATH = "/sign-in?error=google";
 const SIGN_IN_LIMIT_PATH = "/sign-in?error=account_limit";
+const SIGN_IN_EMAIL_TAKEN_PATH = `/sign-in?error=${GOOGLE_EMAIL_TAKEN}`;
 
 const SignOutBody = z.object({}).meta({
   id: "SignOutBody",
@@ -128,8 +129,9 @@ function googleCallbackRoute(app: FastifyInstance, auth: Auth): void {
         summary: "Google sign-in callback",
         description:
           "Where Google sends the browser back. Creates the session cookie and redirects to /sign-in/done " +
-          "(new users add new=1). A device already holding 5 accounts redirects to /sign-in?error=account_limit and any other " +
-          "failure to /sign-in?error=google; no detail reaches the URL.",
+          "(new users add new=1). A device already holding 5 accounts redirects to /sign-in?error=account_limit, a verified Google " +
+          "email whose account here is not connected to Google to /sign-in?error=google_email_taken, and any other failure to " +
+          "/sign-in?error=google; no detail reaches the URL.",
         tags: ["accounts"],
         auth: "public",
         querystring: GoogleCallbackQuery,
@@ -141,8 +143,12 @@ function googleCallbackRoute(app: FastifyInstance, auth: Auth): void {
       // Before Better Auth creates anything: a full device never gets a session it cannot hold.
       if (await deviceIsFull(auth, req)) return reply.code(302).header("location", SIGN_IN_LIMIT_PATH).send();
       const res = await callGoogle(auth, req);
-      const target = res !== null && res.status >= 300 && res.status < 400 ? landingPath(res.headers.get("location")) : null;
-      if (res === null || target === null) return reply.code(302).header("location", SIGN_IN_ERROR_PATH).send();
+      const location = res !== null && res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+      const target = landingPath(location);
+      if (res === null || target === null) {
+        const failed = location === SIGN_IN_EMAIL_TAKEN_PATH ? SIGN_IN_EMAIL_TAKEN_PATH : SIGN_IN_ERROR_PATH;
+        return reply.code(302).header("location", failed).send();
+      }
       copySetCookie(res.headers, reply);
       return reply.code(302).header("location", target).send();
     },

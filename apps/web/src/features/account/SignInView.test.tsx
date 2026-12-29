@@ -66,6 +66,8 @@ describe("SignInView", () => {
     render(<SignInView />);
     act(() => navigate("/sign-in?error=account_limit"));
     expect(screen.getByRole("alert").textContent).toMatch(/5 accounts/);
+    act(() => navigate("/sign-in?error=google_email_taken"));
+    expect(screen.getByRole("alert").textContent).toMatch(/isn't connected to Google/);
   });
 
   it("disables the button and shows progress while redirecting", async () => {

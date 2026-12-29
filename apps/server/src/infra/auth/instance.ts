@@ -8,6 +8,7 @@ import type { Db } from "../../db/client.ts";
 import * as identityTables from "../../modules/identity/tables.ts";
 import { SESSION_EXPIRES_IN_SECONDS, cookieConfig, deviceCookieHeader, sessionCookieName } from "./cookies.ts";
 import { buildOAuthMetadataFetcher, createOAuthOps, dcrBeforeHook, type OAuthBackend } from "./oauth.ts";
+import { googleProvider, withEmailTaken } from "./google.ts";
 import { createPasskeys } from "./passkeys.ts";
 import type { Auth, AuthOAuth, AuthUser, ConsentResolver, SignupGate } from "./port.ts";
 import { createSessionApi, toAuthUser, type SessionBackend } from "./session.ts";
@@ -105,7 +106,7 @@ function makeBaseAuthConfig(opts: CreateAuthOptions, state: HookState, orm = opt
     session: { cookieCache: { enabled: false }, expiresIn: SESSION_EXPIRES_IN_SECONDS },
     // Only the Google callback is HTTP-reachable and our own limiter sits in front of it.
     rateLimit: { enabled: false },
-    socialProviders: opts.google ? { google: opts.google } : {},
+    socialProviders: opts.google ? { google: googleProvider(opts.google) } : {},
     trustedOrigins: [opts.appUrl],
     advanced: {
       // Row ids only; session tokens and verification values keep Better Auth's generator.
@@ -282,7 +283,7 @@ export function createAuth(opts: CreateAuthOptions): Auth {
   return {
     handle: async (request) => {
       if (!isHandleAllowed(request, prefixes, oauthEnabled)) return new Response("Not found", { status: 404 });
-      return ba.handler(request);
+      return withEmailTaken(() => ba.handler(request));
     },
     ...sessions,
     onUserCreated: (fn) => void state.userCreated.push(fn),

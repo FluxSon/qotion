@@ -10,11 +10,14 @@ import { useAccountStore } from "./useStore.ts";
 import "./SignIn.css";
 
 const GOOGLE_MESSAGE = "Google sign-in didn't work. Please try again.";
+const EMAIL_TAKEN_MESSAGE =
+  "There is already an account with this email, and it isn't connected to Google. Sign in to it with your passkey instead.";
 
 function queryErrorMessage(code: string | null): string | null {
   if (code === null) return null;
   if (code === "account_limit") return LIMIT_MESSAGE;
   if (code === "google") return GOOGLE_MESSAGE;
+  if (code === "google_email_taken") return EMAIL_TAKEN_MESSAGE;
   return "Something went wrong signing you in. Please try again.";
 }
 
