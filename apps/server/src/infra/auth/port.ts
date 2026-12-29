@@ -7,6 +7,7 @@ import type {
   SetupAccount,
   UserId,
 } from "@tn/core/contracts";
+import type { Db } from "../../db/client.ts";
 
 /** Better Auth never leaks past infra/auth: everything here is our own shape. */
 export type AuthUser = { id: UserId; email: string; name: string; image: string | null };
@@ -41,10 +42,15 @@ export interface AuthOAuth {
   authServerMetadata(request: Request): Promise<Record<string, unknown>>;
 }
 
-/** `account` is for the link that creates the first account; a recovery link ignores it */
-export interface SetupInput {
-  token: string;
-  account?: SetupAccount | undefined;
+/** Whom a setup link signs in: an existing user, or the first account, which `finishSetup` creates */
+export type SetupOwner = AuthUser | SetupAccount;
+
+export interface FinishSetup {
+  /** Tells this link from any other, without being the token itself */
+  linkId: string;
+  /** Uses the link up. Runs in the transaction that stores the passkey, so a failure gives the link back */
+  claim(tx: Pick<Db, "orm">): Promise<SetupOwner>;
+  response: PasskeyAttestation;
 }
 
 /** Every `start*` returns the options for the browser and the challenge cookie its `finish*` needs */
@@ -53,10 +59,9 @@ export interface AuthPasskeys {
   finishSignIn(headers: Headers, response: PasskeyAssertion): Promise<Headers>;
   startAdd(headers: Headers, user: AuthUser): Promise<{ options: PasskeyCreationOptions; setCookie: Headers }>;
   finishAdd(headers: Headers, user: AuthUser, response: PasskeyAttestation): Promise<void>;
-  readSetupLink(token: string): Promise<AuthUser | null>;
-  startSetup(headers: Headers, input: SetupInput): Promise<{ options: PasskeyCreationOptions; setCookie: Headers }>;
+  startSetup(headers: Headers, input: { linkId: string; owner: SetupOwner }): Promise<{ options: PasskeyCreationOptions; setCookie: Headers }>;
   /** Uses the link up, stores the passkey and signs in; all of it or nothing */
-  finishSetup(headers: Headers, input: SetupInput & { response: PasskeyAttestation }): Promise<Headers>;
+  finishSetup(headers: Headers, input: FinishSetup): Promise<Headers>;
 }
 
 /** The person owns this email at Google, and an account here has it without being connected to Google */

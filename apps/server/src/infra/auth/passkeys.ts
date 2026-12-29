@@ -1,19 +1,13 @@
 import { getAuthenticatorName, passkey } from "@better-auth/passkey";
-import {
-  MAX_DEVICE_ACCOUNTS,
-  PasskeyCreationOptions,
-  PasskeyRequestOptions,
-  type SetupAccount,
-} from "@tn/core/contracts";
+import { MAX_DEVICE_ACCOUNTS, PasskeyCreationOptions, PasskeyRequestOptions, type SetupAccount } from "@tn/core/contracts";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { APIError, isAPIError } from "better-auth/api";
 import { multiSession } from "better-auth/plugins";
 import type { Db } from "../../db/client.ts";
 import { AppError } from "../../errors.ts";
 import { PASSKEY_CHALLENGE_COOKIE, passkeyCookieHeader } from "./cookies.ts";
-import type { AuthPasskeys, AuthUser, SetupInput } from "./port.ts";
+import type { AuthPasskeys, AuthUser, SetupOwner } from "./port.ts";
 import { toAuthUser } from "./session.ts";
-import { consumeSetupLink, hashSetupToken, readSetupLink } from "./setup-links.ts";
 
 export interface PasskeyDeps {
   db: Pick<Db, "orm">;
@@ -33,9 +27,16 @@ interface Registration {
 
 const forUser = (user: AuthUser): Registration => ({ userId: user.id, email: user.email, name: user.name, purpose: `user:${user.id}` });
 
+const forSetup = (linkId: string, owner: SetupOwner): Registration => ({
+  userId: "id" in owner ? owner.id : "first",
+  email: owner.email,
+  name: owner.name,
+  purpose: `setup:${linkId}`,
+});
+
 export function createPasskeys(deps: PasskeyDeps): AuthPasskeys {
   const { orm } = deps.db;
-  const signIn = passkeyAuth(deps, deps.baseConfig(orm));
+  const shared = passkeyAuth(deps, deps.baseConfig(orm));
   const ceremonyHeaders = (headers: Headers): Headers => {
     const scoped = new Headers(headers);
     scoped.set("cookie", passkeyCookieHeader(headers.get("cookie"), deps.isProduction));
@@ -50,14 +51,15 @@ export function createPasskeys(deps: PasskeyDeps): AuthPasskeys {
   }
 
   return {
+
     async startSignIn(headers) {
-      const res = await signIn.api.generatePasskeyAuthenticationOptions({ headers: ceremonyHeaders(headers), returnHeaders: true });
+      const res = await shared.api.generatePasskeyAuthenticationOptions({ headers: ceremonyHeaders(headers), returnHeaders: true });
       return { options: PasskeyRequestOptions.parse(res.response), setCookie: res.headers };
     },
 
     async finishSignIn(headers, response) {
       const body = { response: { ...response, clientExtensionResults: {} } };
-      const call = signIn.api.verifyPasskeyAuthentication({ headers: ceremonyHeaders(headers), body, returnHeaders: true });
+      const call = shared.api.verifyPasskeyAuthentication({ headers: ceremonyHeaders(headers), body, returnHeaders: true });
       return (await call.catch(rejectPasskey)).headers;
     },
 
@@ -68,22 +70,17 @@ export function createPasskeys(deps: PasskeyDeps): AuthPasskeys {
       await auth.api.verifyPasskeyRegistration({ headers: ceremonyHeaders(headers), body: { response } }).catch(rejectPasskey);
     },
 
-    readSetupLink: (token) => readSetupLink(orm, token),
+    startSetup: (headers, { linkId, owner }) => startRegistration(headers, forSetup(linkId, owner)),
 
-    async startSetup(headers, input) {
-      const owner = await readSetupLink(orm, input.token);
-      return startRegistration(headers, setupRegistration(input, owner ?? { id: "first", ...firstAccount(input) }));
-    },
-
-    async finishSetup(headers, input) {
+    async finishSetup(headers, { linkId, claim, response }) {
       const { setCookie, user, created } = await orm.transaction(async (tx) => {
-        const owner = await consumeSetupLink(tx, input.token);
+        const owner = await claim({ orm: tx });
         const config = deps.baseConfig(tx);
-        const user = owner ?? (await createFirstUser(config, firstAccount(input)));
-        const auth = passkeyAuth(deps, config, setupRegistration(input, user));
-        const body = { response: input.response, createSession: true };
+        const user = "id" in owner ? owner : await createFirstUser(config, owner);
+        const auth = passkeyAuth(deps, config, forSetup(linkId, user));
+        const body = { response, createSession: true };
         const res = await auth.api.verifyPasskeyRegistration({ headers: ceremonyHeaders(headers), body, returnHeaders: true }).catch(rejectPasskey);
-        return { setCookie: res.headers, user, created: owner === null };
+        return { setCookie: res.headers, user, created: !("id" in owner) };
       });
       if (created) await deps.onUserCreated(user);
       return setCookie;
@@ -120,15 +117,6 @@ function registrationOptions({ userId, email, name, purpose }: Registration) {
       return { userId, name: getAuthenticatorName(done.verification.registrationInfo?.aaguid) ?? "Passkey" };
     },
   };
-}
-
-function setupRegistration(input: SetupInput, user: { id: string; email: string; name: string }): Registration {
-  return { userId: user.id, email: user.email, name: user.name, purpose: `setup:${hashSetupToken(input.token)}` };
-}
-
-function firstAccount(input: SetupInput): SetupAccount {
-  if (input.account === undefined) throw new AppError("VALIDATION_FAILED", "The first account needs a name and an email");
-  return input.account;
 }
 
 /** Skips SIGNUP_MODE on purpose: only someone who can read the server's log or run its CLI has the link */
