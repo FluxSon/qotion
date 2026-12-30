@@ -1,4 +1,4 @@
-# 0016 — Email/Password Authentication and TOTP 2FA
+# 0017 — Email/Password Authentication and TOTP 2FA
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
@@ -23,7 +23,7 @@ PR #12 introduced passkey sign-in and one-time server setup/recovery links (`set
    - Enabled with `minPasswordLength: 12` and `autoSignIn: true`.
    - Public registration respects `SIGNUP_MODE` (`open`, `domains`, `invite-only`).
 3. **TOTP 2FA via Better Auth's `twoFactor` plugin:**
-   - Migration `0005_two_factor.sql` adds `user.two_factor_enabled` and `two_factor` (including lockout columns `verified`, `failed_verification_count`, and `locked_until`).
+   - Migration `0007_two_factor.sql` adds `user.two_factor_enabled` and `two_factor` (including lockout columns `verified`, `failed_verification_count`, and `locked_until`).
    - QR codes are rendered locally in the browser using `qrcode`.
    - Self-initiated 2FA setup/disable/password routes forward Better Auth's `Set-Cookie` headers and suppress premature `onSessionRevoked` WebSocket closes during `replaceSession()`.
 4. **Google OAuth 2FA enforcement:**
