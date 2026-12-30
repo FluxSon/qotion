@@ -1,8 +1,8 @@
-# 0017 — Admin Roles, Users Management, and Safe User Deletion
+# 0018 — Admin Roles, Users Management, and Safe User Deletion
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
-- **Builds on:** ADR 0015 (passkeys & setup links), ADR 0016 (email/password & TOTP 2FA)
+- **Builds on:** ADR 0015 (passkeys & setup links), ADR 0017 (email/password & TOTP 2FA)
 
 ## Context
 
@@ -19,7 +19,7 @@ Self-hosted Qotion instances need instance-level administration (`admin` vs `use
    - The first user created through the one-time setup link (`createFirstUser` or `finishPasswordSetupFlow` inside `lockSignUps`) receives `role: "admin"`.
    - All subsequent sign-ups default to `role: "user"`. This eliminates any multi-process first-admin race condition.
 2. **Better Auth `admin` plugin & live registration setting:**
-   - Migration `0006_admin_users.sql` adds Better Auth's `admin` columns (`user.role`, `user.banned`, `user.ban_reason`, `user.ban_expires`, `session.impersonated_by`) plus the singleton `auth_settings` table.
+   - Migration `0008_admin_users.sql` adds Better Auth's `admin` columns (`user.role`, `user.banned`, `user.ban_reason`, `user.ban_expires`, `session.impersonated_by`) plus the singleton `auth_settings` table.
    - `resolveEffectiveSignupMode` checks `auth_settings` before falling back to `SIGNUP_MODE`, and `GET /api/v1/meta` returns the live `allowSignup` boolean.
    - Last-active-admin guards (`LAST_ADMIN`, HTTP `409`) serialize mutations under `pg_advisory_xact_lock(71001)` and exclude banned admins from the active count.
 3. **Immediate MCP ban enforcement:**
