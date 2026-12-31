@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactEl
 import { copyText } from "../../../common/clipboard/copyText.ts";
 import { ConfirmDialog, toastStore } from "../../../common/ui/index.ts";
 import { accountActions, useAccountStore } from "../../account/index.ts";
-import { SettingRow, SettingsGroup } from "../SettingRow.tsx";
+import { Avatar } from "../account/Avatar.tsx";
+import { SettingRow, SettingsGroup, SettingsList } from "../SettingRow.tsx";
 import { adminUsersApi, type Pin } from "./api.ts";
 import "./Users.css";
 
@@ -29,6 +30,8 @@ function RegistrationSection({ pin }: { pin: Pin }): ReactElement {
   }, [pin]);
 
   async function toggle(next: boolean): Promise<void> {
+    const previous = allowed;
+    setAllowed(next);
     setBusy(true);
     setError(null);
     try {
@@ -36,6 +39,7 @@ function RegistrationSection({ pin }: { pin: Pin }): ReactElement {
       setAllowed(res.allowPublicSignup);
       toastStore.show({ message: res.allowPublicSignup ? "Public registrations enabled" : "Public registrations disabled" });
     } catch (err) {
+      setAllowed(previous);
       setError(err instanceof Error ? err.message : "Could not update registration setting.");
     } finally {
       setBusy(false);
@@ -56,8 +60,11 @@ function RegistrationSection({ pin }: { pin: Pin }): ReactElement {
         <input
           id="admin-allow-signup"
           type="checkbox"
+          role="switch"
+          className="settings-switch"
           checked={allowed === true}
           disabled={busy || allowed === null}
+          aria-busy={busy}
           onChange={(e) => void toggle(e.target.checked)}
         />
       </SettingRow>
@@ -100,34 +107,43 @@ function CreateUserForm({ pin, onCreated }: { pin: Pin; onCreated(): Promise<voi
   return (
     <SettingsGroup title="Add user">
       <form className="admin-users__form" onSubmit={(e) => void submit(e)}>
-        <div className="admin-users__inline">
-          <input className="settings-input" aria-label="Full name" placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} />
-          <input className="settings-input" aria-label="Email" type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <select className="settings-input" aria-label="Role" value={role} onChange={(e) => setRole(e.target.value === "admin" ? "admin" : "user")}>
+        <SettingRow label="Full name" htmlFor="admin-create-name" description="How this person appears in workspaces">
+          <input id="admin-create-name" className="settings-input" aria-label="Full name" placeholder="Ada Lovelace" value={name} onChange={(e) => setName(e.target.value)} />
+        </SettingRow>
+        <SettingRow label="Email" htmlFor="admin-create-email" description="Used to sign in">
+          <input id="admin-create-email" className="settings-input" aria-label="Email" type="email" placeholder="ada@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </SettingRow>
+        <SettingRow label="Role" htmlFor="admin-create-role" description="Admins can manage users and registration settings">
+          <select id="admin-create-role" className="settings-select" aria-label="Role" value={role} onChange={(e) => setRole(e.target.value === "admin" ? "admin" : "user")}>
             <option value="user">User</option>
             <option value="admin">Admin</option>
           </select>
-        </div>
-        <div className="admin-users__inline">
-          <input
-            className="settings-input"
-            aria-label="Temporary password"
-            type="text"
-            placeholder={`Temporary password (${MIN_PASSWORD_LENGTH}+ chars)`}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <button
-            type="button"
-            className="settings-btn"
-            onClick={() => {
-              const generated = generateTempPassword();
-              setPassword(generated);
-              void copyText(generated).then(() => toastStore.show({ message: "Generated password copied" }));
-            }}
-          >
-            Generate
-          </button>
+        </SettingRow>
+        <SettingRow label="Temporary password" htmlFor="admin-create-password" description={`At least ${MIN_PASSWORD_LENGTH} characters`}>
+          <div className="admin-users__inline">
+            <input
+              id="admin-create-password"
+              className="settings-input"
+              aria-label="Temporary password"
+              type="text"
+              placeholder={`${MIN_PASSWORD_LENGTH}+ chars`}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <button
+              type="button"
+              className="settings-btn"
+              onClick={() => {
+                const generated = generateTempPassword();
+                setPassword(generated);
+                void copyText(generated).then(() => toastStore.show({ message: "Generated password copied" }));
+              }}
+            >
+              Generate
+            </button>
+          </div>
+        </SettingRow>
+        <div className="admin-users__submit">
           <button type="submit" className="settings-btn settings-btn--primary" disabled={busy}>
             {busy ? "Creating…" : "Create user"}
           </button>
@@ -148,35 +164,48 @@ function UserRow(props: {
   onRequestDelete(): void;
 }): ReactElement {
   const { u, pin, isSelf, isLastAdmin, busy, onAction, onRequestDelete } = props;
-  const nextRole: UserRole = u.role === "admin" ? "user" : "admin";
   return (
-    <div className="admin-users__row">
-      <div className="admin-users__meta">
-        <span className="admin-users__name">
-          <span>{u.name}</span>
-          <span className="admin-users__badge">{u.role}</span>
-          {u.twoFactorEnabled ? <span className="admin-users__badge">2FA</span> : null}
-          {u.banned ? <span className="admin-users__badge admin-users__badge--danger">Banned</span> : null}
-        </span>
-        <span className="admin-users__sub">
-          {u.email} · Joined {new Date(u.createdAt).toLocaleDateString()}
-        </span>
+    <li className="admin-users__row">
+      <div className="admin-users__identity">
+        <Avatar name={u.name} image={u.image} className="admin-users__avatar" />
+        <div className="admin-users__info">
+          <span className="admin-users__name">
+            <span>{u.name}</span>
+            {isSelf ? <span className="admin-users__self-tag"> (you)</span> : null}
+            {u.twoFactorEnabled ? <span className="admin-users__badge">2FA</span> : null}
+            {u.banned ? <span className="admin-users__badge admin-users__badge--danger">Banned</span> : null}
+          </span>
+          <span className="admin-users__sub">
+            {u.email} · Joined {new Date(u.createdAt).toLocaleDateString()}
+          </span>
+        </div>
       </div>
-      <div className="admin-users__inline">
-        <button type="button" className="settings-btn" disabled={busy || (isLastAdmin && nextRole !== "admin")} onClick={() => onAction(() => adminUsersApi.setRole(pin, u.id, nextRole), `Role updated to ${nextRole}`, isSelf && nextRole !== "admin")}>
-          Make {nextRole}
-        </button>
+      <div className="admin-users__controls">
+        <select
+          className="settings-select"
+          aria-label={`Role for ${u.name}`}
+          value={u.role}
+          disabled={busy || isLastAdmin}
+          title={isLastAdmin ? "Promote another admin first" : undefined}
+          onChange={(e) => {
+            const nextRole: UserRole = e.target.value === "admin" ? "admin" : "user";
+            onAction(() => adminUsersApi.setRole(pin, u.id, nextRole), `Role updated to ${nextRole}`, isSelf && nextRole !== "admin");
+          }}
+        >
+          <option value="user">User</option>
+          <option value="admin">Admin</option>
+        </select>
         <button type="button" className="settings-btn" disabled={busy || (!u.banned && isLastAdmin)} onClick={() => onAction(() => (u.banned ? adminUsersApi.unban(pin, u.id) : adminUsersApi.ban(pin, u.id)), u.banned ? "User unbanned" : "User banned", isSelf && !u.banned)}>
           {u.banned ? "Unban" : "Ban"}
         </button>
         <button type="button" className="settings-btn" disabled={busy} onClick={() => onAction(() => adminUsersApi.revokeSessions(pin, u.id), "Sessions revoked", isSelf)}>
           Revoke sessions
         </button>
-        <button type="button" className="settings-btn" disabled={busy || isSelf || isLastAdmin} onClick={onRequestDelete}>
+        <button type="button" className="settings-btn settings-btn--danger" disabled={busy || isSelf || isLastAdmin} onClick={onRequestDelete}>
           Delete
         </button>
       </div>
-    </div>
+    </li>
   );
 }
 
@@ -256,7 +285,7 @@ export function UsersTab(): ReactElement {
       <RegistrationSection pin={pin} />
       <CreateUserForm pin={pin} onCreated={load} />
       <SettingsGroup title={`Users (${users.length})`}>
-        <div className="admin-users__list">
+        <SettingsList>
           {users.map((u) => (
             <UserRow
               key={u.id}
@@ -269,8 +298,8 @@ export function UsersTab(): ReactElement {
               onRequestDelete={() => setDeleteTarget(u)}
             />
           ))}
-          {error !== null ? <p className="admin-users__error" role="alert">{error}</p> : null}
-        </div>
+        </SettingsList>
+        {error !== null ? <p className="admin-users__error" role="alert">{error}</p> : null}
       </SettingsGroup>
       {deleteTarget !== null ? (
         <DeleteUserConfirm

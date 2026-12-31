@@ -1,43 +1,44 @@
-.admin-users {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
+/* Settings -> Users tab. Colours only through tokens; modeled on MembersTab. */
 .admin-users__form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
 }
 
 .admin-users__inline {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
-.admin-users__list {
+.admin-users__submit {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  justify-content: flex-end;
+  margin-top: 8px;
 }
 
 .admin-users__row {
-  display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  gap: 12px;
 }
 
-.admin-users__meta {
+.admin-users__identity {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 200px;
+}
+
+.admin-users__avatar.my-account__avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+}
+
+.admin-users__info {
   display: flex;
   flex-direction: column;
-  gap: 2px;
   min-width: 0;
 }
 
@@ -45,31 +46,67 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
-  font-size: var(--text-sm);
+  gap: 6px;
+  color: var(--text);
+  font-size: 14px;
   font-weight: 500;
+  line-height: 20px;
 }
 
-.admin-users__sub,
+.admin-users__self-tag {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.admin-users__sub {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.admin-users__controls {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .admin-users__hint {
-  font-size: var(--text-xs);
-  color: var(--fg-muted);
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
 }
 
 .admin-users__badge {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   padding: 1px 6px;
-  font-size: var(--text-xs);
-  border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
-  color: var(--fg-muted);
+  border-radius: 4px;
+  background: var(--hover);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
 }
 
 .admin-users__badge--danger {
-  color: var(--danger);
+  color: var(--red);
 }
 
 .admin-users__error {
-  font-size: var(--text-xs);
-  color: var(--danger);
+  margin: 8px 0 0;
+  color: var(--red);
+  font-size: 13px;
+}
+
+@media (width <= 768px) {
+  .admin-users .settings-input {
+    width: 100%;
+  }
+
+  .admin-users__controls {
+    width: 100%;
+  }
 }
