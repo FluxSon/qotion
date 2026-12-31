@@ -28,7 +28,7 @@ function SecuritySections(props: {
 }): ReactElement {
   const { pin, twoFactorEnabled, emailPassword, twoFactor, onTwoFactorChanged } = props;
   return (
-    <>
+    <div className="security">
       {emailPassword ? <PasswordGroup pin={pin} /> : null}
       {twoFactor ? (
         <TwoFactorGroup
@@ -39,7 +39,7 @@ function SecuritySections(props: {
         />
       ) : null}
       {emailPassword || twoFactor ? <SessionsGroup pin={pin} /> : null}
-    </>
+    </div>
   );
 }
 

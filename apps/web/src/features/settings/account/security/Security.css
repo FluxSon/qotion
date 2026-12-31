@@ -1,86 +1,124 @@
+/* Settings -> My account security sections. Colours only through tokens. */
+.security {
+  margin-top: 32px;
+}
+
 .security__form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
 }
 
 .security__inline {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: 8px;
 }
 
-.security__list {
+.security__label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.security__panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-}
-
-.security__item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
+  gap: 10px;
+  margin-top: 8px;
+  padding: 16px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: 8px;
+  background: var(--surface-muted);
 }
 
 .security__item-meta {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .security__item-title {
-  font-size: var(--text-sm);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 14px;
   font-weight: 500;
+  line-height: 20px;
 }
 
-.security__item-sub,
+.security__item-sub {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 16px;
+}
+
 .security__hint {
-  font-size: var(--text-xs);
-  color: var(--fg-muted);
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .security__badge {
-  display: inline-block;
-  padding: 2px 8px;
-  font-size: var(--text-xs);
-  border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
-  color: var(--fg-muted);
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--hover);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.security__badge--on {
+  background: var(--sb-active-bg);
+  color: var(--text);
 }
 
 .security__qr {
   width: 192px;
   height: 192px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: 6px;
   background: var(--bg);
 }
 
 .security__uri {
+  color: var(--text-3);
   font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--fg-muted);
+  font-size: 12px;
+  line-height: 16px;
   word-break: break-all;
 }
 
 .security__codes {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  gap: var(--space-1);
-  padding: var(--space-2);
+  gap: 6px;
+  padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: 6px;
+  background: var(--bg);
   font-family: var(--font-mono);
-  font-size: var(--text-xs);
+  font-size: 12px;
 }
 
 .security__error {
-  font-size: var(--text-xs);
-  color: var(--danger);
+  margin: 8px 0 0;
+  color: var(--red);
+  font-size: 13px;
+}
+
+@media (width <= 768px) {
+  .security .settings-input {
+    width: 100%;
+  }
 }

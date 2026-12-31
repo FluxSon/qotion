@@ -1,7 +1,7 @@
 import QRCode from "qrcode";
 import { useState, type ReactElement } from "react";
 import { toastStore } from "../../../../common/ui/index.ts";
-import { SettingsGroup } from "../../SettingRow.tsx";
+import { SettingRow, SettingsGroup } from "../../SettingRow.tsx";
 import { securityApi, type Pin } from "./api.ts";
 
 export interface TwoFactorGroupProps {
@@ -19,7 +19,7 @@ function QrSetupPanel(props: {
   onVerify(): void;
 }): ReactElement {
   return (
-    <div className="security__form">
+    <div className="security__panel">
       <p className="security__hint">Scan this QR code locally in your authenticator app, then enter the 6-digit code:</p>
       <img className="security__qr" src={props.qrDataUrl} alt="TOTP QR code" />
       {props.totpUri !== null ? <span className="security__uri">{props.totpUri}</span> : null}
@@ -35,7 +35,7 @@ function QrSetupPanel(props: {
 
 function BackupCodesPanel({ codes }: { codes: string[] }): ReactElement {
   return (
-    <div className="security__form">
+    <div className="security__panel">
       <p className="security__hint">Save these single-use backup codes in a safe place:</p>
       <div className="security__codes">
         {codes.map((c) => <code key={c}>{c}</code>)}
@@ -85,25 +85,41 @@ export function TwoFactorGroup({ pin, enabled, onChanged }: TwoFactorGroupProps)
     toastStore.show({ message: "Two-factor authentication disabled" });
   }, "Could not disable 2FA.");
 
+  const statusLabel = (
+    <span className="security__label">
+      <span>Authenticator app</span>
+      <span className={`security__badge${enabled ? " security__badge--on" : ""}`}>
+        {enabled ? "Enabled" : "Disabled"}
+      </span>
+    </span>
+  );
+
   return (
-    <SettingsGroup title="Two-factor authentication (TOTP)">
-      <div className="security__form">
+    <SettingsGroup title="Two-factor authentication">
+      <SettingRow
+        label={statusLabel}
+        description={
+          enabled
+            ? "Protected with a 6-digit TOTP code on sign-in."
+            : "Add a 6-digit authenticator code when signing in."
+        }
+        stacked={enabled}
+      >
         <div className="security__inline">
-          <span className="security__badge">{enabled ? "Enabled" : "Disabled"}</span>
           <input className="settings-input" aria-label="2FA password" type="password" placeholder="Current password (if set)" value={password} onChange={(e) => setPassword(e.target.value)} />
           {!enabled ? (
             <button type="button" className="settings-btn settings-btn--primary" disabled={busy || qrDataUrl !== null} onClick={() => void startEnable()}>Enable 2FA</button>
           ) : (
             <>
               <button type="button" className="settings-btn" disabled={busy} onClick={() => void regenerateCodes()}>Regenerate backup codes</button>
-              <button type="button" className="settings-btn" disabled={busy} onClick={() => void disable()}>Disable 2FA</button>
+              <button type="button" className="settings-btn settings-btn--danger" disabled={busy} onClick={() => void disable()}>Disable 2FA</button>
             </>
           )}
         </div>
-        {qrDataUrl !== null ? <QrSetupPanel qrDataUrl={qrDataUrl} totpUri={totpUri} code={code} busy={busy} onCodeChange={setCode} onVerify={() => void verifySetup()} /> : null}
-        {backupCodes !== null && backupCodes.length > 0 ? <BackupCodesPanel codes={backupCodes} /> : null}
-        {error !== null ? <p className="security__error" role="alert">{error}</p> : null}
-      </div>
+      </SettingRow>
+      {qrDataUrl !== null ? <QrSetupPanel qrDataUrl={qrDataUrl} totpUri={totpUri} code={code} busy={busy} onCodeChange={setCode} onVerify={() => void verifySetup()} /> : null}
+      {backupCodes !== null && backupCodes.length > 0 ? <BackupCodesPanel codes={backupCodes} /> : null}
+      {error !== null ? <p className="security__error" role="alert">{error}</p> : null}
     </SettingsGroup>
   );
 }

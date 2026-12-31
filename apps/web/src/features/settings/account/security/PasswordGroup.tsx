@@ -1,7 +1,7 @@
 import { MIN_PASSWORD_LENGTH } from "@tn/core/contracts";
 import { useState, type FormEvent, type ReactElement } from "react";
 import { toastStore } from "../../../../common/ui/index.ts";
-import { SettingsGroup } from "../../SettingRow.tsx";
+import { SettingRow, SettingsGroup } from "../../SettingRow.tsx";
 import { securityApi, type Pin } from "./api.ts";
 
 export function PasswordGroup({ pin }: { pin: Pin }): ReactElement {
@@ -33,13 +33,41 @@ export function PasswordGroup({ pin }: { pin: Pin }): ReactElement {
   return (
     <SettingsGroup title="Password">
       <form className="security__form" onSubmit={(e) => void onSubmit(e)}>
-        <div className="security__inline">
-          <input className="settings-input" type="password" aria-label="Current password" placeholder="Current password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
-          <input className="settings-input" type="password" aria-label="New password" placeholder={`New password (${MIN_PASSWORD_LENGTH}+ chars)`} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
-          <button type="submit" className="settings-btn settings-btn--primary" disabled={busy || !currentPassword}>
+        <SettingRow
+          label="Current password"
+          htmlFor="security-current-password"
+          description="Confirm your existing password"
+        >
+          <input
+            id="security-current-password"
+            className="settings-input"
+            type="password"
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+          />
+        </SettingRow>
+        <SettingRow
+          label="New password"
+          htmlFor="security-new-password"
+          description={`At least ${MIN_PASSWORD_LENGTH} characters`}
+        >
+          <input
+            id="security-new-password"
+            className="settings-input"
+            type="password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+          />
+          <button
+            type="submit"
+            className="settings-btn settings-btn--primary"
+            disabled={busy || !currentPassword}
+          >
             {busy ? "Saving…" : "Change password"}
           </button>
-        </div>
+        </SettingRow>
         {error !== null ? <p className="security__error" role="alert">{error}</p> : null}
       </form>
     </SettingsGroup>

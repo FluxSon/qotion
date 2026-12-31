@@ -1,7 +1,7 @@
 import type { SessionInfo } from "@tn/core/contracts";
 import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { toastStore } from "../../../../common/ui/index.ts";
-import { SettingsGroup } from "../../SettingRow.tsx";
+import { SettingsGroup, SettingsList } from "../../SettingRow.tsx";
 import { securityApi, type Pin } from "./api.ts";
 
 export function SessionsGroup({ pin }: { pin: Pin }): ReactElement {
@@ -43,24 +43,34 @@ export function SessionsGroup({ pin }: { pin: Pin }): ReactElement {
 
   return (
     <SettingsGroup title="Active sessions">
-      <div className="security__list">
-        {sessions.map((s) => (
-          <div key={s.id} className="security__item">
-            <div className="security__item-meta">
-              <span className="security__item-title">
-                {s.userAgent || "Unknown device"} {s.current ? <span className="security__badge">Current</span> : null}
-              </span>
-              <span className="security__item-sub">
-                {s.ipAddress ?? "No IP"} · Expires {new Date(s.expiresAt).toLocaleDateString()}
-              </span>
-            </div>
-            {!s.current ? (
-              <button type="button" className="settings-btn" disabled={busy} onClick={() => void revoke(s.id)}>Revoke</button>
-            ) : null}
-          </div>
-        ))}
-        {error !== null ? <p className="security__error" role="alert">{error}</p> : null}
-      </div>
+      {sessions.length > 0 ? (
+        <SettingsList>
+          {sessions.map((s) => (
+            <li key={s.id}>
+              <div className="security__item-meta">
+                <span className="security__item-title">
+                  <span>{s.userAgent || "Unknown device"}</span>
+                  {s.current ? <span className="security__badge security__badge--on">Current</span> : null}
+                </span>
+                <span className="security__item-sub">
+                  {s.ipAddress ?? "No IP"} · Expires {new Date(s.expiresAt).toLocaleDateString()}
+                </span>
+              </div>
+              {!s.current ? (
+                <button
+                  type="button"
+                  className="settings-btn settings-btn--danger"
+                  disabled={busy}
+                  onClick={() => void revoke(s.id)}
+                >
+                  Revoke
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </SettingsList>
+      ) : null}
+      {error !== null ? <p className="security__error" role="alert">{error}</p> : null}
     </SettingsGroup>
   );
 }
