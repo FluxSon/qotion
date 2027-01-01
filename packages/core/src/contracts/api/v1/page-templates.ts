@@ -81,6 +81,7 @@ export const PageTemplate = z
     icon: Icon,
     cover: PageCoverRead,
     preview: z.array(PageTemplateBlock).max(200),
+    custom: z.boolean().optional(),
   })
   .meta({ id: "PageTemplate", description: "A page template of the gallery with its preview", examples: [TEMPLATE_EXAMPLE] });
 export type PageTemplate = z.infer<typeof PageTemplate>;

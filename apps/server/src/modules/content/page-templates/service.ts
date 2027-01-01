@@ -20,7 +20,15 @@ import { resolveDestination } from "../pages/tree-rules.ts";
 import { buildTemplate, type BuiltPage } from "./build.ts";
 import { PAGE_TEMPLATES } from "./catalog/index.ts";
 import { previewTemplate } from "./preview.ts";
-import { databasesOf, insertBuilt, type Bodies } from "./repo.ts";
+import {
+  databasesOf,
+  deleteWorkspaceTemplateRow,
+  findWorkspaceTemplate,
+  insertBuilt,
+  insertWorkspaceTemplate,
+  listWorkspaceTemplates,
+  type Bodies,
+} from "./repo.ts";
 import type { TemplateSpec } from "./spec.ts";
 
 export type PageTemplateServiceDeps = PageServiceDeps & { templates?: readonly TemplateSpec[] };
@@ -38,11 +46,35 @@ function previewIds(): () => string {
   return () => `00000000-0000-4000-8000-${(next++).toString(16).padStart(12, "0")}`;
 }
 
-function toGalleryItem(spec: TemplateSpec, o: { now: Date; zone: string }): PageTemplate {
+function toGalleryItem(spec: TemplateSpec, o: { now: Date; zone: string; custom?: boolean }): PageTemplate {
   const today = dayKeyInZone(o.now, o.zone);
   const built = buildTemplate(spec.page, { newId: previewIds(), today });
   const { id, version, description, category } = spec;
-  return { id, version, description, category, title: built.title, icon: built.icon, cover: built.cover, preview: previewTemplate(built, { ...o, today }) };
+  return {
+    id,
+    version,
+    description,
+    category,
+    title: built.title,
+    icon: built.icon,
+    cover: built.cover,
+    preview: previewTemplate(built, { ...o, today }),
+    ...(o.custom ? { custom: true } : {}),
+  };
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+const StoredTemplateSpec = z.custom<TemplateSpec>((v) => {
+  if (!isRecord(v) || typeof v.id !== "string" || typeof v.version !== "number" || !isRecord(v.page)) return false;
+  return typeof v.page.title === "string" && typeof v.page.cover === "string" && Array.isArray(v.page.blocks);
+});
+
+function customSpecOf(raw: unknown): TemplateSpec | null {
+  const parsed = StoredTemplateSpec.safeParse(raw);
+  return parsed.success ? parsed.data : null;
 }
 
 function bodiesOf(page: BuiltPage): Bodies {
@@ -97,22 +129,71 @@ async function applyInTx(sup: OpSupport, ctx: ServiceCtx, { s, input, built, bod
   };
 }
 
+function makeTemplateListOp(templates: readonly TemplateSpec[], deps: Omit<PageTemplateServiceDeps, "templates">) {
+  return op<ListPageTemplatesQuery, ListPageTemplatesResponse>(
+    "workspace.read",
+    (ctx) => deps.access.accessFacts(subjectOf(ctx)),
+    userOnly(async (ctx, { zone = DEFAULT_ZONE }) => {
+      const builtIns = templates.map((spec) => toGalleryItem(spec, { now: ctx.now, zone }));
+      const rows = await listWorkspaceTemplates({ orm: deps.db.orm }, ctx.workspaceId);
+      const custom = rows.flatMap((row) => {
+        const spec = customSpecOf(row.specJson);
+        if (spec === null) return [];
+        try {
+          return [toGalleryItem(spec, { now: ctx.now, zone, custom: true })];
+        } catch {
+          return [];
+        }
+      });
+      return { templates: [...custom, ...builtIns] };
+    }),
+  );
+}
+
+function makeTemplateManageOps(deps: Omit<PageTemplateServiceDeps, "templates">) {
+  const createCustom = op<{ spec: TemplateSpec; zone?: string }, PageTemplate>(
+    "workspace.update",
+    (ctx) => deps.access.accessFacts(subjectOf(ctx)),
+    userOnly(async (ctx, { spec, zone = DEFAULT_ZONE }) => {
+      const cover = { v: 1 as const, kind: "gallery" as const, id: spec.page.cover };
+      await insertWorkspaceTemplate({ orm: deps.db.orm }, {
+        id: spec.id,
+        workspaceId: ctx.workspaceId,
+        createdBy: userActor(ctx).userId,
+        spec,
+        cover,
+      });
+      return toGalleryItem(spec, { now: ctx.now, zone, custom: true });
+    }),
+  );
+  const deleteCustom = op<{ templateId: string }, { deleted: boolean }>(
+    "workspace.update",
+    (ctx) => deps.access.accessFacts(subjectOf(ctx)),
+    userOnly(async (ctx, { templateId }) => {
+      const deleted = await deleteWorkspaceTemplateRow({ orm: deps.db.orm }, ctx.workspaceId, templateId);
+      if (!deleted) throw new AppError("NOT_FOUND");
+      return { deleted: true };
+    }),
+  );
+  return { createCustom, deleteCustom };
+}
+
 /** The page template gallery: whole pages to start from (a database's own row templates live in `collections/`). */
 export function createPageTemplateService({ templates = PAGE_TEMPLATES, ...deps }: PageTemplateServiceDeps) {
   const sup = createOpSupport(deps);
-  const list = op<ListPageTemplatesQuery, ListPageTemplatesResponse>(
-    "workspace.read",
-    (ctx) => deps.access.accessFacts(subjectOf(ctx)),
-    userOnly(async (ctx, { zone = DEFAULT_ZONE }) => ({ templates: templates.map((spec) => toGalleryItem(spec, { now: ctx.now, zone })) })),
-  );
+  const list = makeTemplateListOp(templates, deps);
   const apply = op<ApplyPageTemplateInput, PageResponse>(
     "page.create",
     async (ctx, input) => sup.teamFacts(ctx, await destinationTeam(sup, ctx, input)),
     userOnly(async (ctx, input) => {
-      const spec = templates.find((template) => template.id === input.templateId);
+      let spec = templates.find((template) => template.id === input.templateId);
+      if (spec === undefined) {
+        const row = await findWorkspaceTemplate({ orm: deps.db.orm }, ctx.workspaceId, input.templateId);
+        const parsed = row === null ? null : customSpecOf(row.specJson);
+        if (parsed !== null) spec = parsed;
+      }
       if (spec === undefined) throw new AppError("NOT_FOUND");
       const diff: TemplateDiff = { v: 1, templateId: spec.id, templateVersion: spec.version };
-      // Built and encoded before the transaction, which holds the workspace's tree lock.
       const built = buildTemplate(spec.page, { newId: deps.newId, today: dayKeyInZone(ctx.now, input.zone ?? DEFAULT_ZONE) });
       const bodies = bodiesOf(built);
       return withWrite(deps.write, ctx, {
@@ -126,7 +207,7 @@ export function createPageTemplateService({ templates = PAGE_TEMPLATES, ...deps 
       });
     }),
   );
-  return { list, apply };
+  return { list, apply, ...makeTemplateManageOps(deps) };
 }
 
 export type PageTemplateService = ReturnType<typeof createPageTemplateService>;

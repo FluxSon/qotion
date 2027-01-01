@@ -146,7 +146,7 @@ export function composeContent(input: ContentInput) {
     registerRoutes: mountContent({ app, access, pages, pageTemplates, blocks: createBlockMoveService({ write, db, hocuspocus: collab.hocuspocus, access, pagesPort }), favorites, files, search, collab, ws, collections, properties, rows, views }, env),
     registerJobs: contentJobs({ app, env, db, jobs, bus, write, files, pages, deriveHooks, blob, pagesHooks, collections, views }),
     /** Held for the MCP and importer turns; no HTTP route uses it. `flushedDocs` verifies comment anchors. */
-    docWriter, flushedDocs: createFlushedDocReader({ db, hocuspocus: collab.hocuspocus }),
+    docWriter, flushedDocs: createFlushedDocReader({ db, hocuspocus: collab.hocuspocus }), pageTemplates, blob,
   };
 }
 

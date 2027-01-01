@@ -22,4 +22,10 @@ export const pageTemplatesRoutes: FastifyPluginAsync<PageTemplatesRoutesOptions>
     const created = await pageTemplates.apply(ctx, { ...req.body, templateId: req.params.templateId });
     return reply.code(201).send(created);
   });
+
+  typed.delete(`${BASE}/:templateId`, { schema: schemas.deletePageTemplate }, async (req, reply) => {
+    const ctx = await access.scopeCtx(requireActor(req), req.params.workspaceId);
+    await pageTemplates.deleteCustom(ctx, { templateId: req.params.templateId });
+    return reply.code(204).send();
+  });
 };

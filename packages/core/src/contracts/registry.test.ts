@@ -36,6 +36,7 @@ const INLINE_PARAMS = new Set([
   "GetNotificationQuery",
   "ListPageTemplatesQuery",
   "PageTemplateId",
+  "ImportBatchIdParam",
 ]);
 
 describe("contracts registry", () => {

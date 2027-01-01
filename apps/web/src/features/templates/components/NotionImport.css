@@ -1,4 +1,4 @@
-/* The guide in the gallery that hands a Notion page to the user's AI app. */
+/* Notion import panel inside the Templates gallery. Colours only through tokens. */
 .notion-import {
   max-width: 680px;
   margin: 0 auto;
@@ -10,6 +10,109 @@
 
 .notion-import p {
   margin: 0;
+}
+
+.notion-import__tabs {
+  margin-bottom: 20px;
+}
+
+.notion-import__direct,
+.notion-import__field {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notion-import__file {
+  padding: 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface-muted);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.notion-import__preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-muted);
+}
+
+.notion-import__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.notion-import__tree {
+  margin: 0;
+  padding-left: 18px;
+  list-style: none;
+}
+
+.notion-import__tree-item {
+  margin: 4px 0;
+}
+
+.notion-import__tree-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+}
+
+.notion-import__tree-title {
+  font-weight: 500;
+}
+
+.notion-import__tree-meta {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.notion-import__props {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  padding-left: 22px;
+}
+
+.notion-import__prop-pill {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--hover);
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.notion-import__warnings {
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.notion-import__warnings ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.notion-import__options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
 }
 
 .notion-import__steps {
@@ -49,7 +152,7 @@
 .notion-import__input {
   width: 100%;
   height: 36px;
-  margin-top: 8px;
+  margin-top: 4px;
   padding: 0 10px;
   border: 1px solid var(--border-strong);
   border-radius: 6px;
@@ -67,10 +170,6 @@
   margin-top: 6px;
   color: var(--danger-hover-text);
   font-size: 13px;
-}
-
-.notion-import .team-select {
-  margin-top: 8px;
 }
 
 .notion-import .notion-import__waiting {

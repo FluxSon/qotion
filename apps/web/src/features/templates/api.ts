@@ -1,12 +1,19 @@
 import {
+  ImportBatchStatusResponse,
+  ImportPreviewResponse,
   ListPageTemplatesResponse,
   PageDetail,
   PageResponse,
   RestorePageResponse,
+  StartTemplateImportResponse,
   TrashPageResponse,
+  UndoImportResponse,
   type ApplyPageTemplateBody,
+  type ImportBatchId,
+  type NotionApiPreviewBody,
   type PageId,
   type PageTemplateId,
+  type StartTemplateImportBody,
   type UserId,
   type WorkspaceId,
 } from "@tn/core/contracts";
@@ -33,6 +40,7 @@ export interface TemplatesApi {
   isEmpty(ctx: TemplatesContext, pageId: PageId): Promise<boolean>;
   trash(ctx: TemplatesContext, pageId: PageId): Promise<unknown>;
   restore(ctx: TemplatesContext, pageId: PageId): Promise<unknown>;
+  deleteTemplate?(ctx: TemplatesContext, templateId: PageTemplateId): Promise<void>;
 }
 
 const base = ({ workspaceId }: TemplatesContext): string => `/api/v1/workspaces/${workspaceId}`;
@@ -68,4 +76,82 @@ export const templatesApi: TemplatesApi = {
     requireOnline(
       api().gateway.mutate(post(ctx, { kind: "page.restore", path: `${base(ctx)}/pages/${pageId}/restore`, body: {}, clientMutationId: randomUuid() }), RestorePageResponse),
     ),
+
+  deleteTemplate: async (ctx, templateId) => {
+    await requireOnline(
+      fetch(`${base(ctx)}/page-templates/${templateId}`, {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: {
+          "content-type": "application/json",
+          "x-tn-account": String(ctx.account),
+          "x-tn-user": ctx.userId,
+        },
+        body: "{}",
+      }).then((res) => {
+        if (!res.ok) throw new Error(`Could not delete template (${res.status})`);
+      }),
+    );
+  },
+};
+
+async function postJson<T>(
+  req: { ctx: TemplatesContext; path: string; body: unknown; schema: { parse(data: unknown): T } },
+): Promise<T> {
+  const { ctx, path, body, schema } = req;
+  const res = await fetch(path, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: {
+      "content-type": "application/json",
+      "x-tn-account": String(ctx.account),
+      "x-tn-user": ctx.userId,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const json: unknown = await res.json().catch(() => null);
+    const errObj = typeof json === "object" && json !== null && "error" in json ? json.error : null;
+    const msg = typeof errObj === "object" && errObj !== null && "message" in errObj && typeof errObj.message === "string"
+      ? errObj.message
+      : `Request failed (${res.status})`;
+    throw new Error(msg);
+  }
+  return schema.parse(await res.json());
+}
+
+export const notionImportApi = {
+  async previewZip(ctx: TemplatesContext, file: File): Promise<ImportPreviewResponse> {
+    const res = await fetch(`${base(ctx)}/imports/notion/zip/preview`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "content-type": "application/zip",
+        "x-tn-account": String(ctx.account),
+        "x-tn-user": ctx.userId,
+      },
+      body: file,
+    });
+    if (!res.ok) {
+      const json: unknown = await res.json().catch(() => null);
+      const errObj = typeof json === "object" && json !== null && "error" in json ? json.error : null;
+      const msg = typeof errObj === "object" && errObj !== null && "message" in errObj && typeof errObj.message === "string"
+        ? errObj.message
+        : `Upload failed (${res.status})`;
+      throw new Error(msg);
+    }
+    return ImportPreviewResponse.parse(await res.json());
+  },
+
+  previewApi: (ctx: TemplatesContext, body: NotionApiPreviewBody) =>
+    requireOnline(postJson({ ctx, path: `${base(ctx)}/imports/notion/api/preview`, body, schema: ImportPreviewResponse })),
+
+  start: (ctx: TemplatesContext, body: StartTemplateImportBody) =>
+    requireOnline(postJson({ ctx, path: `${base(ctx)}/imports/notion/start`, body, schema: StartTemplateImportResponse })),
+
+  getStatus: (ctx: TemplatesContext, batchId: ImportBatchId) =>
+    api().client.get(`${base(ctx)}/imports/notion/${batchId}`, ImportBatchStatusResponse, { account: ctx.account, fresh: true }),
+
+  undo: (ctx: TemplatesContext, batchId: ImportBatchId) =>
+    requireOnline(postJson({ ctx, path: `${base(ctx)}/imports/notion/${batchId}/undo`, body: {}, schema: UndoImportResponse })),
 };

@@ -122,6 +122,28 @@ export { McpGroupBy, McpQuickFilter, McpViewEntry } from "./mcp/view.ts";
 export { MCP_SERVER_INSTRUCTIONS } from "./mcp/instructions.ts";
 
 // Notion import
+export {
+  IMPORT_ZIP_MAX_BYTES,
+  IMPORT_ZIP_MAX_ENTRIES,
+  IMPORT_ZIP_MAX_RATIO,
+  IMPORT_ZIP_MAX_UNCOMPRESSED_BYTES,
+  ImportBatchId,
+  ImportBatchIdParam,
+  ImportBatchStatus,
+  ImportBatchStatusResponse,
+  ImportMode,
+  ImportPreviewNodeSchema,
+  ImportPreviewProperty,
+  ImportPreviewResponse,
+  ImportProgress,
+  ImportSourceKind,
+  NotionApiPreviewBody,
+  StartTemplateImportBody,
+  StartTemplateImportResponse,
+  UndoImportResponse,
+  type ImportPreviewNode,
+} from "./api/v1/import-templates.ts";
+export { NotionTemplateImportPayload, parseNotionTemplateImportPayload } from "./jobs/notion-template-import.ts";
 export { ExternalRefMeta, ImportBlock, ImportInline, NotionExport, NotionProperty, NotionRow, NotionValue, NotionView, parseExternalRefMeta, parseNotionExport } from "./import/notion-export.ts";
 export { ImportReport, parseImportReport, type ImportCounts } from "./import/report.ts";
 export { TestImportRequest, TestImportResponse } from "./import/test-import.ts";

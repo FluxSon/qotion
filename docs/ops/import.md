@@ -2,6 +2,23 @@
 
 Placeholders only. Real secrets live in `.env` (git-ignored), never in this file or in commits.
 
+## Importing Notion Templates from the Web UI
+
+You can import Notion templates directly from **Templates → Import from Notion** without running the CLI:
+
+1. **Upload `.zip` (zero API key):**
+   - In Notion, open the template or page you want to import and choose **Export → Markdown & CSV** (enable **Include subpages**).
+   - In Qotion, open **Templates → Import from Notion → Upload `.zip`** and select the downloaded archive.
+   - Qotion validates the archive safely (rejecting path traversal, symlinks, encrypted archives, and zip bombs; skipping `__MACOSX` and `.DS_Store`) and shows a dry-run tree preview with page counts, detected CSV database column types, asset counts, and mapping warnings (e.g., flattened Notion relation IDs).
+2. **Notion URL + one-time integration token:**
+   - Paste the Notion page/database URL and an internal integration token with **Read content** access.
+   - The token is never logged and never stored in Postgres (it is encrypted in memory for the transient background job payload).
+3. **Choose destination & mode:**
+   - **Import as pages:** Creates ready-to-use nested pages, databases, properties, rows, and uploaded assets in the chosen Teamspace or Private area (runs as a `pg-boss` background job with live progress).
+   - **Save as workspace template:** Converts the import into a reusable template stored in `workspace_templates` and shown in the Templates gallery.
+4. **One-step Undo:**
+   - After an import completes, click **Undo** on the toast notification to trash the imported root page (and its subtree) or delete the saved custom template.
+
 ## Prerequisites
 
 1. In Notion (the workspace to import from): **Settings → Connections → Develop or manage integrations → New integration** (internal integration).

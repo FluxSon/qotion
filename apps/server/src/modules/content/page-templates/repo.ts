@@ -1,5 +1,9 @@
-import { DOC_SCHEMA_VERSION, type CollectionId, type PageCover, type PageId, type TeamId, type UserId } from "@tn/core/contracts";
+import { and, desc, eq } from "drizzle-orm";
+import { DOC_SCHEMA_VERSION, type CollectionId, type PageCover, type PageId, type TeamId, type UserId, type WorkspaceId } from "@tn/core/contracts";
+import type { Db } from "../../../db/client.ts";
 import type { Scoped } from "../../../db/scoped.ts";
+import { workspaceTemplates } from "../tables.ts";
+import type { TemplateSpec } from "./spec.ts";
 import { seedDocState } from "../docs/seed.ts";
 import { pageDocs } from "../docs/tables.ts";
 import { getPage, type PageRow } from "../pages/repo.ts";
@@ -91,4 +95,77 @@ export async function insertBuilt(s: Scoped, root: BuiltPage, o: InsertOptions):
   const page = await getPage(s, root.id);
   if (page === null) throw new Error("insertBuilt: the root page was not inserted");
   return page;
+}
+
+export type WorkspaceTemplateRow = {
+  id: string;
+  workspaceId: string;
+  createdBy: string;
+  title: string;
+  description: string;
+  category: string;
+  icon: string;
+  cover: unknown;
+  specJson: unknown;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export async function listWorkspaceTemplates(db: Pick<Db, "orm">, workspaceId: WorkspaceId): Promise<WorkspaceTemplateRow[]> {
+  return db.orm
+    .select()
+    .from(workspaceTemplates)
+    .where(eq(workspaceTemplates.workspaceId, workspaceId))
+    .orderBy(desc(workspaceTemplates.createdAt));
+}
+
+export async function findWorkspaceTemplate(
+  db: Pick<Db, "orm">,
+  workspaceId: WorkspaceId,
+  templateId: string,
+): Promise<WorkspaceTemplateRow | null> {
+  const [row] = await db.orm
+    .select()
+    .from(workspaceTemplates)
+    .where(and(eq(workspaceTemplates.workspaceId, workspaceId), eq(workspaceTemplates.id, templateId)))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function insertWorkspaceTemplate(
+  db: Pick<Db, "orm">,
+  input: {
+    id: string;
+    workspaceId: WorkspaceId;
+    createdBy: UserId;
+    spec: TemplateSpec;
+    cover: PageCover;
+  },
+): Promise<void> {
+  const now = new Date();
+  await db.orm.insert(workspaceTemplates).values({
+    id: input.id,
+    workspaceId: input.workspaceId,
+    createdBy: input.createdBy,
+    title: input.spec.page.title.slice(0, 300),
+    description: input.spec.description.slice(0, 2_000),
+    category: input.spec.category,
+    icon: input.spec.page.icon,
+    cover: input.cover,
+    specJson: input.spec,
+    createdAt: now,
+    updatedAt: now,
+  });
+}
+
+export async function deleteWorkspaceTemplateRow(
+  db: Pick<Db, "orm">,
+  workspaceId: WorkspaceId,
+  templateId: string,
+): Promise<boolean> {
+  const deleted = await db.orm
+    .delete(workspaceTemplates)
+    .where(and(eq(workspaceTemplates.workspaceId, workspaceId), eq(workspaceTemplates.id, templateId)))
+    .returning({ id: workspaceTemplates.id });
+  return deleted.length > 0;
 }

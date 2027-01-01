@@ -3,3 +3,8 @@ export { createNotionCommentSource } from "./sources/notion-api/comments.ts";
 export { createImportService } from "./service.ts";
 export { loadFixtureExport } from "./sources/fixture.ts";
 export { createNotionApiSource } from "./sources/notion-api/index.ts";
+export { importerRoutes, type ImporterRoutesOptions } from "./routes.ts";
+export { createTemplateImportService, type TemplateImportDeps, type TemplateImportService } from "./template-import/service.ts";
+export { readSafeZip, sanitizeEntryPath, type ZipEntry } from "./sources/notion-zip/zip-reader.ts";
+export { parseCsv, parseCsvDatabase, type InferredColumn, type ParsedCsvDatabase } from "./sources/notion-zip/csv.ts";
+export { parsedExportToTemplateSpec, parseNotionZipEntries, type ParsedNotionExport } from "./sources/notion-zip/parse-export.ts";

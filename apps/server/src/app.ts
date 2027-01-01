@@ -1,4 +1,4 @@
-import { SendInviteEmailV1 } from "@tn/core/contracts";
+import { NotionTemplateImportPayload, SendInviteEmailV1 } from "@tn/core/contracts";
 import type { FastifyInstance } from "fastify";
 import { composeContent } from "./http/compose-content.ts";
 import { composeDeletion } from "./http/compose-deletion.ts";
@@ -26,7 +26,10 @@ import {
   hasPendingInviteForEmail, invitationsPlugin, manageWorkspacesPlugin, prefsRoutes, renderInviteEmail,
   workspacesRoutes, type WorkspaceAccess, type WorkspaceHooks,
 } from "./modules/workspaces/index.ts";
-import { loadFixtureExport } from "./modules/importer/index.ts";
+import { createSafeFetch } from "./infra/fetch/safe.ts";
+import { createPagesPort } from "./modules/content/index.ts";
+import { createFileIngest } from "./modules/files/index.ts";
+import { createTemplateImportService, importerRoutes, loadFixtureExport } from "./modules/importer/index.ts";
 
 export type { AppDeps, Ports } from "./app-wiring-ports.ts";
 export { composeWorkspaces, createServices, type Services, type ServicesDeps } from "./app-wiring-workspaces.ts";
@@ -139,6 +142,39 @@ async function isReady(db: Db): Promise<boolean> {
   return migrationsCurrent(db.pool);
 }
 
+async function registerTemplateImport(
+  app: FastifyInstance,
+  deps: AppDeps,
+  parts: {
+    ports: Ports;
+    write: WriteDeps;
+    access: WorkspaceAccess;
+    content: ReturnType<typeof composeContent>;
+  },
+) {
+  const { env, db } = deps;
+  const { ports, write, access, content } = parts;
+  const templateImport = createTemplateImportService({
+    db,
+    write,
+    blob: content.blob,
+    fetch: createSafeFetch({ userAgent: "Qotion-importer" }),
+    access,
+    secret: env.betterAuthSecret,
+    notionApiBase: env.notionApiBase,
+    newId,
+    now: systemClock.now,
+    content: { ...content.services, docs: content.docWriter, pageTemplates: content.pageTemplates },
+    files: createFileIngest({ db, write, blob: content.blob, pages: createPagesPort(db), access, env, now: systemClock.now, newId }),
+  });
+  await ports.jobs.register({
+    name: "notion-template-import",
+    schema: NotionTemplateImportPayload,
+    handler: (payload) => templateImport.runJob(payload),
+  });
+  return () => app.register(importerRoutes, { templateImport, access });
+}
+
 async function registerHttp(
   app: FastifyInstance,
   deps: AppDeps,
@@ -156,6 +192,7 @@ async function registerHttp(
   const registerMcp = composeMcp({ app, env, db, auth: ports.auth, write, access, workspaces: service, workspaceHooks: hooks, content, comments: notifications.comments, teams: members.teams, teamMembership: members.membership });
   const invites = composeInvitations(deps, app, { ports, write, access, hooks });
   const deletion = composeDeletion({ app, env, db, jobs: ports.jobs, now: systemClock.now });
+  const registerImportRoutes = await registerTemplateImport(app, deps, { ports, write, access, content });
   await content.registerJobs();
   await notifications.registerJobs();
   await deletion.registerJobs();
@@ -165,14 +202,13 @@ async function registerHttp(
   await app.register(ctxPlugin, { auth: ports.auth, newId, clock: systemClock });
   await app.register(healthPlugin, { ready: () => isReady(db) });
   await app.register(metaPlugin, { version: env.version, capabilities: ports.auth.capabilities });
-  const passkeys = createPasskeyService({ db, auth: ports.auth });
-  const setup = createSetupService({ db, auth: ports.auth, now: systemClock.now });
-  await app.register(identityRoutes({ auth: ports.auth, profile: createProfileService({ db }), passkeys, setup }));
+  await app.register(identityRoutes({ auth: ports.auth, profile: createProfileService({ db }), passkeys: createPasskeyService({ db, auth: ports.auth }), setup: createSetupService({ db, auth: ports.auth, now: systemClock.now }) }));
   await app.register(workspacesRoutes({ service, access }));
   await app.register(prefsRoutes, { service: prefs });
   await members.register();
   await invites.register();
   await content.registerRoutes();
+  await registerImportRoutes();
   await notifications.registerRoutes();
   await registerMcp();
   if (testMod !== null) {

@@ -2,9 +2,9 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactElement } fr
 import { createPortal } from "react-dom";
 import type { PageSummary, PageTemplate, TeamId } from "@tn/core/contracts";
 import { useIsMobile } from "../../../common/layout/useIsMobile.ts";
-import { IconClose, IconImport, Sheet, useFocusTrap } from "../../../common/ui/index.ts";
+import { ConfirmDialog, IconClose, IconImport, Sheet, toastStore, useFocusTrap } from "../../../common/ui/index.ts";
 import { Skeleton } from "../../../common/ui/Skeleton.tsx";
-import type { TemplatesContext } from "../api.ts";
+import { templatesApi, type TemplatesContext } from "../api.ts";
 import { templatesStore, type ReplacedPage, type AppliedPage } from "../store.ts";
 import { useConnected, useTemplates } from "../useStore.ts";
 import { NotionImport, type NotionImportProps } from "./NotionImport.tsx";
@@ -56,15 +56,41 @@ function Destination({ apply }: { apply: ReturnType<typeof useApply> }): ReactEl
   return <TeamSelect teams={teams} teamId={teamId} disabled={applying} onPick={onPickTeam} />;
 }
 
-function UseBar({ template, apply }: { template: PageTemplate; apply: ReturnType<typeof useApply> }): ReactElement {
+function UseBar({ template, apply, ctx }: { template: PageTemplate; apply: ReturnType<typeof useApply>; ctx: TemplatesContext }): ReactElement {
   const { problem, applying, disabled } = apply;
+  const [confirmDelete, setConfirmDelete] = useState(false);
   return (
     <div className="template-gallery__bar">
       {problem !== null && <p className="template-gallery__problem" role="alert">{problem}</p>}
       <Destination apply={apply} />
+      {template.custom === true ? (
+        <button type="button" className="settings-btn settings-btn--danger" disabled={applying} onClick={() => setConfirmDelete(true)}>
+          Delete
+        </button>
+      ) : null}
       <button type="button" className="template-gallery__use" disabled={disabled} onClick={() => void apply.use(template)}>
         {applying ? "Adding…" : "Use template"}
       </button>
+      {confirmDelete ? (
+        <ConfirmDialog
+          title={`Delete “${template.title}”?`}
+          description="Removes this custom template from the workspace gallery. Pages already created from it stay intact."
+          confirmLabel="Delete"
+          danger
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => {
+            setConfirmDelete(false);
+            void templatesApi.deleteTemplate?.(ctx, template.id).then(
+              async () => {
+                toastStore.show({ message: "Template deleted" });
+                templatesStore.show(null);
+                await templatesStore.load(ctx);
+              },
+              () => toastStore.show({ message: "Could not delete template" }),
+            );
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -97,7 +123,7 @@ function ImportItem({ detailed = false }: { detailed?: boolean }): ReactElement 
 }
 
 function ImportPanel({ props }: { props: GalleryProps }): ReactElement {
-  return <NotionImport {...props.notion} teams={props.teams} teamId={props.teamId} onPickTeam={props.onPickTeam} />;
+  return <NotionImport ctx={props.ctx} {...props.notion} teams={props.teams} teamId={props.teamId} onPickTeam={props.onPickTeam} />;
 }
 
 function CloseButton(): ReactElement {
@@ -122,7 +148,7 @@ function DesktopTemplate({ template, props, retry }: { template: PageTemplate | 
     <div className="template-gallery__main">
       <div className="template-gallery__head">
         <p className="template-gallery__about">{template?.description}</p>
-        {template !== undefined && <UseBar template={template} apply={apply} />}
+        {template !== undefined && <UseBar template={template} apply={apply} ctx={props.ctx} />}
         <CloseButton />
       </div>
       {template === undefined ? <Unready onRetry={retry} /> : (
@@ -177,7 +203,7 @@ function MobileGallery({ props, retry }: { props: GalleryProps; retry: () => voi
         {shown !== undefined && (
           <div className="template-gallery__phone">
             <TemplatePreview template={shown} />
-            <UseBar template={shown} apply={apply} />
+            <UseBar template={shown} apply={apply} ctx={props.ctx} />
           </div>
         )}
       </Sheet>

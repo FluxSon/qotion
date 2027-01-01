@@ -1,4 +1,4 @@
-import { ApplyPageTemplateBody, ListPageTemplatesQuery, ListPageTemplatesResponse, PageResponse, PageTemplateId, WorkspaceParams } from "@tn/core/contracts";
+import { ApplyPageTemplateBody, EmptyBody, ListPageTemplatesQuery, ListPageTemplatesResponse, PageResponse, PageTemplateId, WorkspaceParams } from "@tn/core/contracts";
 import { routeSchema } from "../../../http/route-doc.ts";
 
 const WORKSPACE_ID = "01950000-0000-7000-8000-000000000010";
@@ -61,5 +61,16 @@ export const pageTemplateRouteSchemas = {
     body: ApplyPageTemplateBody,
     response: { status: 201, schema: PageResponse, description: "The created page", example: { page: PAGE } },
     errors: ["NOT_FOUND", "INVALID_PARENT", "FORBIDDEN", "IDEMPOTENCY_CONFLICT"],
+  }),
+  deletePageTemplate: routeSchema({
+    operationId: "deletePageTemplate",
+    summary: "Delete a custom workspace page template",
+    description: "Deletes a custom workspace template saved in the gallery. Built-in templates cannot be deleted.",
+    tags: ["pages"],
+    auth: "session",
+    params: WorkspaceParams.extend({ templateId: PageTemplateId }),
+    body: EmptyBody,
+    response: { status: 204, description: "Template deleted" },
+    errors: ["NOT_FOUND", "FORBIDDEN"],
   }),
 };

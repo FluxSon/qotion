@@ -30,9 +30,18 @@ export {
   createPageTemplateService,
   pageTemplatesRoutes,
   type ApplyPageTemplateInput,
+  type BlockSpec,
+  type DatabaseSpec,
+  type DaySpec,
+  type PageSpec,
   type PageTemplateService,
   type PageTemplateServiceDeps,
   type PageTemplatesRoutesOptions,
+  type PropertySpec,
+  type RowSpec,
+  type TemplateSpec,
+  type ValueSpec,
+  type ViewSpec,
 } from "./page-templates/public.ts";
 
 // Favorites.

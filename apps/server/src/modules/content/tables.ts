@@ -36,3 +36,27 @@ export const externalRefs = pgTable(
     index("external_refs_target_idx").on(table.workspaceId, table.targetType, table.targetId),
   ],
 );
+
+// Reusable workspace page templates (e.g., imported from Notion and saved to the gallery).
+export const workspaceTemplates = pgTable(
+  "workspace_templates",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    createdBy: text("created_by").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    category: text("category").notNull().default("Custom"),
+    icon: text("icon").notNull().default("📄"),
+    cover: jsonb("cover").notNull(),
+    specJson: jsonb("spec_json").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    index("workspace_templates_workspace_idx").on(table.workspaceId),
+    check("workspace_templates_title_len", sql`char_length(${table.title}) BETWEEN 1 AND 300`),
+  ],
+);

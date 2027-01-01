@@ -95,7 +95,7 @@ export type TemplateSpec = {
   /** Raise it when the content changes. */
   version: number;
   description: string;
-  category: "Work" | "Personal";
+  category: "Work" | "Personal" | "Custom";
   page: PageSpec & { cover: string };
 };
 

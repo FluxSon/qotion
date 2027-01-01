@@ -9,6 +9,7 @@ import { DeriveRowSearchV1 } from "./derive-row-search.ts";
 import { FileGcPayload } from "./file-gc.ts";
 import { FileThumbnailPayload } from "./file-thumbnail.ts";
 import { NotificationsPurgeOrphansV1 } from "./notifications-purge-orphans.ts";
+import { NotionTemplateImportPayload } from "./notion-template-import.ts";
 import { NotifyActivityV1 } from "./notify-activity.ts";
 import { NotifyAssignedV1 } from "./notify-assigned.ts";
 import { NotifyEmailV1 } from "./notify-email.ts";
@@ -45,6 +46,7 @@ export const JOB_PAYLOADS = {
   "comments-blocks-moved": CommentsBlocksMovedV1,
   "relation-sync": RelationSyncV1,
   "relation-pair": RelationPairV1,
+  "notion-template-import": NotionTemplateImportPayload,
 } as const;
 
 export type JobName = keyof typeof JOB_PAYLOADS;
@@ -72,6 +74,7 @@ export const JOB_NAMES: readonly JobName[] = [
   "comments-blocks-moved",
   "relation-sync",
   "relation-pair",
+  "notion-template-import",
 ];
 
 export function isJobName(name: string): name is JobName {

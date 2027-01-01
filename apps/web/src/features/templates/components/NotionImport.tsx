@@ -1,14 +1,19 @@
 import { useId, useState, type ReactElement } from "react";
 import type { TeamId, WorkspaceId } from "@tn/core/contracts";
 import { CopyBlock } from "../../../common/clipboard/CopyBlock.tsx";
+import type { TemplatesContext } from "../api.ts";
 import { notionImportPrompt, readNotionLink, type NotionLink } from "../notionPrompt.ts";
+import { DirectNotionImport } from "./DirectNotionImport.tsx";
 import { TeamSelect, type TemplateTeam } from "./TeamSelect.tsx";
 import "./NotionImport.css";
 
 const NOTION_CONNECT = "https://developers.notion.com/guides/mcp/get-started-with-mcp";
 const NOTION_DUPLICATE = "https://www.notion.com/help/duplicate-public-pages";
 
+type ImportTab = "zip" | "notion-api" | "ai-guide";
+
 export interface NotionImportProps {
+  ctx?: TemplatesContext;
   workspace: { id: WorkspaceId; name: string };
   teams: readonly TemplateTeam[];
   teamId: TeamId | null;
@@ -26,7 +31,6 @@ const HINTS: Record<NotionLink["kind"], string | null> = {
   invalid: "This isn't a link to a page in your Notion. Open the page there, choose Share, then Copy link. For a template, duplicate it first.",
 };
 
-/** A link out of the guide opens in a new tab, so what the user has filled in stays. */
 function Out({ href, children }: { href: string; children: string }): ReactElement {
   return <a className="notion-import__link" href={href} target="_blank" rel="noreferrer">{children}</a>;
 }
@@ -35,14 +39,10 @@ function LinkStep({ onLink }: { onLink: (link: NotionLink) => void }): ReactElem
   const [text, setText] = useState("");
   const id = useId();
   const hint = HINTS[readNotionLink(text).kind];
-  const change = (value: string): void => {
-    setText(value);
-    onLink(readNotionLink(value));
-  };
   return (
     <li>
       <label className="notion-import__step" htmlFor={id}>Paste the link to your Notion page</label>
-      <p>For a template from Notion's gallery, <Out href={NOTION_DUPLICATE}>duplicate it</Out> into your Notion first.</p>
+      <p>For a template from Notion&apos;s gallery, <Out href={NOTION_DUPLICATE}>duplicate it</Out> into your Notion first.</p>
       <input
         id={id}
         className="notion-import__input"
@@ -53,24 +53,22 @@ function LinkStep({ onLink }: { onLink: (link: NotionLink) => void }): ReactElem
         value={text}
         aria-invalid={hint !== null}
         aria-describedby={`${id}-hint`}
-        onChange={(e) => change(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          onLink(readNotionLink(e.target.value));
+        }}
       />
       <p id={`${id}-hint`} className="notion-import__hint" role="status">{hint}</p>
     </li>
   );
 }
 
-/**
- * Import from Notion: the user's own AI app copies the page with both connectors. Qotion never signs in to Notion, as
- * that would need a Notion app for every self-hosted server. Not the server's `modules/importer`, which an admin runs
- * on an export of a whole Notion workspace.
- */
-export function NotionImport({ workspace, teams, teamId, onPickTeam, connectPath, available }: NotionImportProps): ReactElement {
+function AiGuideTab({ workspace, teams, teamId, onPickTeam, connectPath, available }: NotionImportProps): ReactElement {
   const [link, setLink] = useState<NotionLink>({ kind: "empty" });
   const team = teams.find(({ id }) => id === teamId);
-  if (!available) return <p className="notion-import">Importing needs a secure address. Open Qotion over HTTPS to connect an AI app.</p>;
+  if (!available) return <p className="notion-import__intro">Importing with an AI app needs a secure address. Open Qotion over HTTPS to connect one.</p>;
   return (
-    <div className="notion-import">
+    <>
       <p className="notion-import__intro">
         Your AI app, such as Claude, copies the page for you: text, databases, rows and views. Your Notion page stays as it is.
       </p>
@@ -81,7 +79,7 @@ export function NotionImport({ workspace, teams, teamId, onPickTeam, connectPath
         </li>
         <li>
           <p className="notion-import__step">Connect Notion to the same app</p>
-          <p>See <Out href={NOTION_CONNECT}>Notion's guide</Out>. Sign in to the workspace that has your page.</p>
+          <p>See <Out href={NOTION_CONNECT}>Notion&apos;s guide</Out>. Sign in to the workspace that has your page.</p>
         </li>
         <LinkStep onLink={setLink} />
         <li>
@@ -95,6 +93,34 @@ export function NotionImport({ workspace, teams, teamId, onPickTeam, connectPath
       <p className="notion-import__note">
         Large pages can take a while and use a good part of your AI plan. Everything lands in one new page, so to undo the import, delete that page.
       </p>
+    </>
+  );
+}
+
+/** Import from Notion: upload a `.zip` export, paste a Notion URL + one-time token, or use the AI app guide. */
+export function NotionImport(props: NotionImportProps): ReactElement {
+  const [tab, setTab] = useState<ImportTab>(props.ctx ? "zip" : "ai-guide");
+  return (
+    <div className="notion-import">
+      {props.ctx ? (
+        <div className="settings-segmented notion-import__tabs" role="group" aria-label="Import method">
+          <button type="button" aria-pressed={tab === "zip"} onClick={() => setTab("zip")}>Upload .zip</button>
+          <button type="button" aria-pressed={tab === "notion-api"} onClick={() => setTab("notion-api")}>Notion URL + Token</button>
+          <button type="button" aria-pressed={tab === "ai-guide"} onClick={() => setTab("ai-guide")}>AI App Guide</button>
+        </div>
+      ) : null}
+      {tab === "ai-guide" || !props.ctx ? (
+        <AiGuideTab {...props} />
+      ) : (
+        <DirectNotionImport
+          key={tab}
+          ctx={props.ctx}
+          modeKind={tab}
+          teams={props.teams}
+          teamId={props.teamId}
+          onPickTeam={props.onPickTeam}
+        />
+      )}
     </div>
   );
 }
