@@ -105,7 +105,7 @@ export function NotionImport(props: NotionImportProps): ReactElement {
   return (
     <div className="notion-import">
       {props.ctx ? (
-        <div className="settings-segmented notion-import__tabs" role="group" aria-label="Import method">
+        <div className="notion-import__segmented notion-import__tabs" role="group" aria-label="Import method">
           <button type="button" aria-pressed={tab === "zip"} onClick={() => setTab("zip")}>Upload .zip</button>
           <button type="button" aria-pressed={tab === "notion-api"} onClick={() => setTab("notion-api")}>Notion URL + Token</button>
           <button type="button" aria-pressed={tab === "ai-guide"} onClick={() => setTab("ai-guide")}>AI App Guide</button>

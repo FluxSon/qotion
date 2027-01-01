@@ -66,33 +66,36 @@ function UseBar({ template, apply, ctx }: { template: PageTemplate; apply: Retur
       {problem !== null && <p className="template-gallery__problem" role="alert">{problem}</p>}
       <Destination apply={apply} />
       {template.custom === true ? (
-        <button type="button" className="settings-btn settings-btn--danger" disabled={applying} onClick={() => setConfirmDelete(true)}>
+        <button type="button" className="template-gallery__delete" disabled={applying} onClick={() => setConfirmDelete(true)}>
           Delete
         </button>
       ) : null}
       <button type="button" className="template-gallery__use" disabled={disabled} onClick={() => void apply.use(template)}>
         {applying ? "Adding…" : "Use template"}
       </button>
-      {confirmDelete ? (
-        <ConfirmDialog
-          title={`Delete “${template.title}”?`}
-          description="Removes this custom template from the workspace gallery. Pages already created from it stay intact."
-          confirmLabel="Delete"
-          danger
-          onCancel={() => setConfirmDelete(false)}
-          onConfirm={() => {
-            setConfirmDelete(false);
-            void templatesApi.deleteTemplate?.(ctx, template.id).then(
-              async () => {
-                toastStore.show({ message: "Template deleted" });
-                templatesStore.show(null);
-                await templatesStore.load(ctx);
-              },
-              () => toastStore.show({ message: "Could not delete template" }),
-            );
-          }}
-        />
-      ) : null}
+      {confirmDelete
+        ? createPortal(
+            <ConfirmDialog
+              title={`Delete “${template.title}”?`}
+              description="Removes this custom template from the workspace gallery. Pages already created from it stay intact."
+              confirmLabel="Delete"
+              danger
+              onCancel={() => setConfirmDelete(false)}
+              onConfirm={() => {
+                setConfirmDelete(false);
+                void templatesApi.deleteTemplate?.(ctx, template.id).then(
+                  async () => {
+                    toastStore.show({ message: "Template deleted" });
+                    templatesStore.show(null);
+                    await templatesStore.load(ctx);
+                  },
+                  () => toastStore.show({ message: "Could not delete template" }),
+                );
+              }}
+            />,
+            document.body,
+          )
+        : null}
     </div>
   );
 }
@@ -118,7 +121,7 @@ function ImportItem({ detailed = false }: { detailed?: boolean }): ReactElement 
       <button type="button" className="template-list-nav__item" aria-current={importing && !detailed ? "true" : undefined} onClick={() => templatesStore.show({ kind: "notion-import" })}>
         <span className="template-list-nav__icon" aria-hidden="true"><IconImport size={detailed ? 24 : 18} /></span>
         <span className="template-list-nav__name">{IMPORT_TITLE}</span>
-        {detailed && <span className="template-list-nav__about">Copy a page or a template with your AI app.</span>}
+        {detailed && <span className="template-list-nav__about">Upload a Notion export, paste a link, or use your AI app.</span>}
       </button>
     </div>
   );

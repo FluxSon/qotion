@@ -6,6 +6,7 @@ import { notionImportApi, type TemplatesContext } from "../api.ts";
 import { templatesStore } from "../store.ts";
 import { ImportPreviewTree } from "./ImportPreviewTree.tsx";
 import { TeamSelect, type TemplateTeam } from "./TeamSelect.tsx";
+import "./DirectNotionImport.css";
 
 export interface DirectNotionImportProps {
   ctx: TemplatesContext;
@@ -84,9 +85,11 @@ function SourceInputs(props: {
       <label className="notion-import__step" htmlFor="notion-api-token">One-time integration token</label>
       <p>Used once during import and never stored or logged.</p>
       <input id="notion-api-token" className="notion-import__input" type="password" placeholder="secret_…" value={props.token} onChange={(e) => props.onToken(e.target.value)} />
-      <button type="button" className="settings-btn" disabled={props.busy || !props.url.trim() || !props.token.trim()} onClick={props.onApiPreview}>
-        {props.busy && !props.hasPreview ? "Loading preview…" : "Preview page"}
-      </button>
+      <div className="notion-import__actions">
+        <button type="button" className="notion-import__btn" disabled={props.busy || !props.url.trim() || !props.token.trim()} onClick={props.onApiPreview}>
+          {props.busy && !props.hasPreview ? "Loading preview…" : "Preview page"}
+        </button>
+      </div>
     </div>
   );
 }
@@ -177,15 +180,17 @@ export function DirectNotionImport(props: DirectNotionImportProps): ReactElement
         <>
           <ImportPreviewTree preview={preview} />
           <div className="notion-import__options">
-            <div className="settings-segmented" role="group" aria-label="Import mode">
+            <div className="notion-import__segmented" role="group" aria-label="Import mode">
               <button type="button" aria-pressed={importMode === "pages"} onClick={() => setImportMode("pages")}>Import as pages</button>
               <button type="button" aria-pressed={importMode === "template"} onClick={() => setImportMode("template")}>Save as workspace template</button>
             </div>
             {importMode === "pages" ? <TeamSelect teams={teams} teamId={teamId} disabled={busy} onPick={onPickTeam} /> : null}
           </div>
-          <button type="button" className="settings-btn settings-btn--primary" disabled={busy || (importMode === "pages" && teamId === null)} onClick={handleStart}>
-            {buttonLabel(busy, progress, importMode)}
-          </button>
+          <div className="notion-import__actions">
+            <button type="button" className="notion-import__btn notion-import__btn--primary" disabled={busy || (importMode === "pages" && teamId === null)} onClick={handleStart}>
+              {buttonLabel(busy, progress, importMode)}
+            </button>
+          </div>
         </>
       ) : null}
       {error !== null ? <p className="notion-import__hint" role="alert">{error}</p> : null}

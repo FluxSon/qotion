@@ -1,5 +1,6 @@
 import type { ImportPreviewNode, ImportPreviewResponse } from "@tn/core/contracts";
 import type { ReactElement } from "react";
+import "./ImportPreviewTree.css";
 
 function NodeItem({ node }: { node: ImportPreviewNode }): ReactElement {
   return (

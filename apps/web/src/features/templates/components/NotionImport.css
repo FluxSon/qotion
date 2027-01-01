@@ -16,103 +16,30 @@
   margin-bottom: 20px;
 }
 
-.notion-import__direct,
-.notion-import__field {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.notion-import__file {
-  padding: 12px;
-  border: 1px dashed var(--border-strong);
-  border-radius: 6px;
-  background: var(--surface-muted);
-  color: var(--text);
-  font-size: 13px;
-}
-
-.notion-import__preview {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface-muted);
-}
-
-.notion-import__summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.notion-import__tree {
-  margin: 0;
-  padding-left: 18px;
-  list-style: none;
-}
-
-.notion-import__tree-item {
-  margin: 4px 0;
-}
-
-.notion-import__tree-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  color: var(--text);
-}
-
-.notion-import__tree-title {
-  font-weight: 500;
-}
-
-.notion-import__tree-meta {
-  color: var(--text-3);
-  font-size: 12px;
-}
-
-.notion-import__props {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 4px;
-  padding-left: 22px;
-}
-
-.notion-import__prop-pill {
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--hover);
-  color: var(--text-2);
-  font-size: 12px;
-}
-
-.notion-import__warnings {
-  padding: 10px 12px;
+.notion-import__segmented {
+  display: inline-flex;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 2px;
   border: 1px solid var(--border-strong);
   border-radius: 6px;
-  background: var(--bg);
-  color: var(--text-2);
-  font-size: 12px;
 }
 
-.notion-import__warnings ul {
-  margin: 4px 0 0;
-  padding-left: 18px;
-}
-
-.notion-import__options {
-  display: flex;
-  flex-wrap: wrap;
+.notion-import__segmented > button {
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 4px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.notion-import__segmented > button[aria-pressed="true"] {
+  background: var(--sb-active-bg);
+  color: var(--text);
 }
 
 .notion-import__steps {
@@ -200,6 +127,24 @@
 
   .notion-import__input {
     height: 44px;
+    font-size: 16px;
+  }
+
+  .notion-import__segmented {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .notion-import__segmented > button {
+    height: auto;
+    min-height: 44px;
+    border: 1px solid var(--border);
+    color: var(--text);
     font-size: 16px;
   }
 }
