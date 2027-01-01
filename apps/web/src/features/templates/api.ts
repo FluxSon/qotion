@@ -122,25 +122,28 @@ async function postJson<T>(
 
 export const notionImportApi = {
   async previewZip(ctx: TemplatesContext, file: File): Promise<ImportPreviewResponse> {
-    const res = await fetch(`${base(ctx)}/imports/notion/zip/preview`, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {
-        "content-type": "application/zip",
-        "x-tn-account": String(ctx.account),
-        "x-tn-user": ctx.userId,
-      },
-      body: file,
-    });
-    if (!res.ok) {
-      const json: unknown = await res.json().catch(() => null);
-      const errObj = typeof json === "object" && json !== null && "error" in json ? json.error : null;
-      const msg = typeof errObj === "object" && errObj !== null && "message" in errObj && typeof errObj.message === "string"
-        ? errObj.message
-        : `Upload failed (${res.status})`;
-      throw new Error(msg);
-    }
-    return ImportPreviewResponse.parse(await res.json());
+    return requireOnline(
+      fetch(`${base(ctx)}/imports/notion/zip/preview`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "content-type": "application/zip",
+          "x-tn-account": String(ctx.account),
+          "x-tn-user": ctx.userId,
+        },
+        body: file,
+      }).then(async (res) => {
+        if (!res.ok) {
+          const json: unknown = await res.json().catch(() => null);
+          const errObj = typeof json === "object" && json !== null && "error" in json ? json.error : null;
+          const msg = typeof errObj === "object" && errObj !== null && "message" in errObj && typeof errObj.message === "string"
+            ? errObj.message
+            : `Upload failed (${res.status})`;
+          throw new Error(msg);
+        }
+        return ImportPreviewResponse.parse(await res.json());
+      }),
+    );
   },
 
   previewApi: (ctx: TemplatesContext, body: NotionApiPreviewBody) =>

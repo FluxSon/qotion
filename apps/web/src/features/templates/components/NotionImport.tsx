@@ -1,5 +1,5 @@
 import { useId, useState, type ReactElement } from "react";
-import type { TeamId, WorkspaceId } from "@tn/core/contracts";
+import type { PageId, TeamId, WorkspaceId } from "@tn/core/contracts";
 import { CopyBlock } from "../../../common/clipboard/CopyBlock.tsx";
 import type { TemplatesContext } from "../api.ts";
 import { notionImportPrompt, readNotionLink, type NotionLink } from "../notionPrompt.ts";
@@ -22,6 +22,8 @@ export interface NotionImportProps {
   connectPath: string;
   /** False where the server offers no connector, on an address that is not secure. */
   available: boolean;
+  onImportedPage?: (pageId: PageId) => void;
+  onReloadSidebar?: () => void;
 }
 
 const HINTS: Record<NotionLink["kind"], string | null> = {
@@ -119,6 +121,8 @@ export function NotionImport(props: NotionImportProps): ReactElement {
           teams={props.teams}
           teamId={props.teamId}
           onPickTeam={props.onPickTeam}
+          {...(props.onImportedPage ? { onImportedPage: props.onImportedPage } : {})}
+          {...(props.onReloadSidebar ? { onReloadSidebar: props.onReloadSidebar } : {})}
         />
       )}
     </div>

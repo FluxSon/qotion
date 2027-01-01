@@ -155,6 +155,8 @@ function makeTemplateManageOps(deps: Omit<PageTemplateServiceDeps, "templates">)
     "workspace.update",
     (ctx) => deps.access.accessFacts(subjectOf(ctx)),
     userOnly(async (ctx, { spec, zone = DEFAULT_ZONE }) => {
+      // Validate & build before inserting so an invalid spec never commits a broken row.
+      const item = toGalleryItem(spec, { now: ctx.now, zone, custom: true });
       const cover = { v: 1 as const, kind: "gallery" as const, id: spec.page.cover };
       await insertWorkspaceTemplate({ orm: deps.db.orm }, {
         id: spec.id,
@@ -163,7 +165,7 @@ function makeTemplateManageOps(deps: Omit<PageTemplateServiceDeps, "templates">)
         spec,
         cover,
       });
-      return toGalleryItem(spec, { now: ctx.now, zone, custom: true });
+      return item;
     }),
   );
   const deleteCustom = op<{ templateId: string }, { deleted: boolean }>(

@@ -16,8 +16,8 @@ function NodeItem({ node }: { node: ImportPreviewNode }): ReactElement {
       </div>
       {node.properties && node.properties.length > 0 ? (
         <div className="notion-import__props">
-          {node.properties.map((p) => (
-            <span key={p.name} className="notion-import__prop-pill">
+          {node.properties.map((p, idx) => (
+            <span key={`${p.name}-${idx}`} className="notion-import__prop-pill">
               {p.name}: <em>{p.type}</em>
             </span>
           ))}

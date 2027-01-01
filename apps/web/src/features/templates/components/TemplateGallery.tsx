@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactElement } from "react";
 import { createPortal } from "react-dom";
-import type { PageSummary, PageTemplate, TeamId } from "@tn/core/contracts";
+import type { PageId, PageSummary, PageTemplate, TeamId } from "@tn/core/contracts";
 import { useIsMobile } from "../../../common/layout/useIsMobile.ts";
 import { ConfirmDialog, IconClose, IconImport, Sheet, toastStore, useFocusTrap } from "../../../common/ui/index.ts";
 import { Skeleton } from "../../../common/ui/Skeleton.tsx";
@@ -21,6 +21,8 @@ export interface TemplateGalleryProps {
   /** What the Notion import guide needs besides the teams. */
   notion: Pick<NotionImportProps, "workspace" | "connectPath" | "available">;
   onCreated: (page: PageSummary, o: { replaces: ReplacedPage | null } & Pick<AppliedPage, "late" | "blank">) => void;
+  onImportedPage?: (pageId: PageId) => void;
+  onReloadSidebar?: () => void;
 }
 
 /** The gallery's own props, and the one place picked for templates and the import alike. */
@@ -123,7 +125,17 @@ function ImportItem({ detailed = false }: { detailed?: boolean }): ReactElement 
 }
 
 function ImportPanel({ props }: { props: GalleryProps }): ReactElement {
-  return <NotionImport ctx={props.ctx} {...props.notion} teams={props.teams} teamId={props.teamId} onPickTeam={props.onPickTeam} />;
+  return (
+    <NotionImport
+      ctx={props.ctx}
+      {...props.notion}
+      teams={props.teams}
+      teamId={props.teamId}
+      onPickTeam={props.onPickTeam}
+      {...(props.onImportedPage ? { onImportedPage: props.onImportedPage } : {})}
+      {...(props.onReloadSidebar ? { onReloadSidebar: props.onReloadSidebar } : {})}
+    />
+  );
 }
 
 function CloseButton(): ReactElement {

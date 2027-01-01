@@ -2,7 +2,7 @@ import { useEffect, useMemo, useSyncExternalStore, type ReactElement } from "rea
 import { useAccount, useMcpAvailable } from "../features/account/index.ts";
 import { sidebarActions, sidebarStore } from "../features/sidebar/index.ts";
 import { closeTemplates, placeNewPage, TemplateGallery, useTemplates, type TemplatesContext } from "../features/templates/index.ts";
-import { workspacePath } from "../common/routing/index.ts";
+import { navigate, pagePath, workspacePath } from "../common/routing/index.ts";
 import { useNewPageTeam } from "./useNewPageTeam.ts";
 
 /** The template gallery over the shell: it gets the teams to choose from, and its new page opens in the app. */
@@ -33,6 +33,11 @@ function OpenGallery(): ReactElement {
       notion={{ workspace: { id: workspace.id, name: workspace.name }, connectPath: workspacePath(ws, "settings/connections"), available }}
       onCreated={(page, placed) =>
         void placeNewPage({ ctx, page, ...placed, ws, reload: sidebarActions.load })}
+      onImportedPage={(pageId) => {
+        navigate(pagePath(ws, pageId));
+        void sidebarActions.load();
+      }}
+      onReloadSidebar={() => void sidebarActions.load()}
     />
   );
 }

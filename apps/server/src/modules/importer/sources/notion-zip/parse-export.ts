@@ -204,45 +204,59 @@ function markdownToBlockSpecs(md: string): BlockSpec[] {
   return md.replace(/\r\n/g, "\n").split("\n").map((r) => r.trim()).filter(Boolean).flatMap((line) => lineToBlockSpec(line) ?? []);
 }
 
-function colToPropertySpec(col: InferredColumn, idx: number): PropertySpec {
-  const key = keySlug(col.name, `col-${idx}`);
-  if (col.type === "title") return { key, name: col.name, type: "title" };
-  if (col.type === "number") return { key, name: col.name, type: "number" };
-  if (col.type === "checkbox") return { key, name: col.name, type: "checkbox" };
-  if (col.type === "url") return { key, name: col.name, type: "url" };
-  if (col.type === "date") return { key, name: col.name, type: "date" };
+function colToPropertySpec(col: InferredColumn, idx: number, usedKeys: Set<string>): PropertySpec {
+  const baseKey = keySlug(col.name, `col-${idx}`);
+  const key = usedKeys.has(baseKey) ? `${baseKey}-${idx}` : baseKey;
+  usedKeys.add(key);
+  const name = col.name.slice(0, 100) || `Column ${idx + 1}`;
+  if (col.type === "title") return { key, name, type: "title" };
+  if (col.type === "number") return { key, name, type: "number" };
+  if (col.type === "checkbox") return { key, name, type: "checkbox" };
+  if (col.type === "url") return { key, name, type: "url" };
+  if (col.type === "date") return { key, name, type: "date" };
   if (col.type === "select" || col.type === "multi_select") {
-    const options = col.options.slice(0, 30).map((name, i) => [name, OPTION_COLORS[i % OPTION_COLORS.length] ?? "gray"] as const);
-    return { key, name: col.name, type: col.type, options };
+    const options = col.options.slice(0, 30).map((optName, i) => [optName.slice(0, 80), OPTION_COLORS[i % OPTION_COLORS.length] ?? "gray"] as const);
+    return { key, name, type: col.type, options };
   }
-  return { key, name: col.name, type: "text" };
+  return { key, name, type: "text" };
+}
+
+function parseNumberOrDate(prop: PropertySpec, raw: string): number | { day: number } | undefined {
+  if (prop.type === "number") {
+    const n = Number(raw.replace(/[$,%\s,]/g, ""));
+    return Number.isFinite(n) ? n : undefined;
+  }
+  const ms = Date.parse(raw.split("→")[0]?.trim() ?? "");
+  return Number.isFinite(ms) ? { day: Math.round((ms - Date.now()) / 86_400_000) } : undefined;
+}
+
+function parseRowSpecValue(prop: PropertySpec, raw: string): string | number | boolean | readonly string[] | { day: number } | undefined {
+  if (prop.type === "checkbox") return raw === "Yes" || raw === "true";
+  if (prop.type === "number" || prop.type === "date") return parseNumberOrDate(prop, raw);
+  if (prop.type === "multi_select") return raw.split(",").map((v) => v.trim()).filter(Boolean);
+  if (prop.type === "text" || prop.type === "select" || prop.type === "url") return raw;
+  return undefined;
 }
 
 function toDatabaseSpec(db: ParsedDatabaseNode, idx: number): DatabaseSpec {
   const dbKey = `${keySlug(db.title, "db")}-${idx}`;
-  const properties = db.csv.columns.map(colToPropertySpec);
+  const usedKeys = new Set<string>();
+  const properties = db.csv.columns.map((col, cIdx) => colToPropertySpec(col, cIdx, usedKeys));
   const titleProp = properties[0] ?? { key: "title", name: "Name", type: "title" as const };
   const rows: RowSpec[] = db.csv.rows.slice(0, 50).map((row) => {
-    const values: Record<string, string | number | boolean | readonly string[]> = {};
+    const values: Record<string, string | number | boolean | readonly string[] | { day: number }> = {};
     properties.forEach((prop, cIdx) => {
       if (cIdx === 0) return;
       const raw = (row[cIdx] ?? "").trim();
       if (!raw) return;
-      if (prop.type === "checkbox") values[prop.key] = raw === "Yes" || raw === "true";
-      else if (prop.type === "number") {
-        const n = Number(raw.replace(/[$,%]/g, ""));
-        if (Number.isFinite(n)) values[prop.key] = n;
-      } else if (prop.type === "multi_select") {
-        values[prop.key] = raw.split(",").map((v) => v.trim()).filter(Boolean);
-      } else if (prop.type === "text" || prop.type === "select" || prop.type === "url") {
-        values[prop.key] = raw;
-      }
+      const val = parseRowSpecValue(prop, raw);
+      if (val !== undefined) values[prop.key] = val;
     });
-    return { title: (row[0] ?? "").trim() || "Untitled", values };
+    return { title: (row[0] ?? "").trim().slice(0, 200) || "Untitled", values };
   });
   return {
     key: dbKey,
-    title: db.title,
+    title: db.title.slice(0, 200) || "Database",
     icon: "🗂️",
     properties: properties.length > 0 ? properties : [titleProp],
     views: [{ name: "Table", type: "table", show: (properties.length > 0 ? properties : [titleProp]).map((p) => p.key) }],

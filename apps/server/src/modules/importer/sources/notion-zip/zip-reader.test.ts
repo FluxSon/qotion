@@ -87,4 +87,13 @@ describe("readSafeZip", () => {
     const bomb = makeZip([{ name: "bomb.txt", content: zeros, method: 8 }]);
     expect(() => readSafeZip(bomb)).toThrow(/ratio|limit/i);
   });
+
+  it("rejects stored entries with mismatched compressed vs uncompressed sizes", () => {
+    const spoofed = makeZip([{ name: "spoof.txt", content: Buffer.from("hello world"), method: 0, forceUncompressed: 0 }]);
+    expect(() => readSafeZip(spoofed)).toThrow(/mismatch/i);
+  });
+
+  it("normalizes dot segments in paths", () => {
+    expect(sanitizeEntryPath("./Folder/./Page.md")).toBe("Folder/Page.md");
+  });
 });

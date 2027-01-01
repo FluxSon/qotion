@@ -1,5 +1,5 @@
-import type { ImportBatchStatusResponse, ImportMode, ImportPreviewResponse, TeamId } from "@tn/core/contracts";
-import { useState, type ReactElement } from "react";
+import type { ImportBatchStatusResponse, ImportMode, ImportPreviewResponse, PageId, TeamId } from "@tn/core/contracts";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { toastStore } from "../../../common/ui/index.ts";
 import { offerUndo } from "../../../common/undo/index.ts";
 import { notionImportApi, type TemplatesContext } from "../api.ts";
@@ -13,35 +13,48 @@ export interface DirectNotionImportProps {
   teams: readonly TemplateTeam[];
   teamId: TeamId | null;
   onPickTeam: (id: TeamId) => void;
+  onImportedPage?: (pageId: PageId) => void;
+  onReloadSidebar?: () => void;
 }
 
 async function pollUntilDone(
   ctx: TemplatesContext,
   batchId: ImportBatchStatusResponse["batchId"],
-  onProgress: (res: ImportBatchStatusResponse) => void,
+  o: { signal: AbortSignal; onProgress: (res: ImportBatchStatusResponse) => void },
 ): Promise<ImportBatchStatusResponse> {
   for (let i = 0; i < 120; i++) {
+    if (o.signal.aborted) throw new DOMException("Aborted", "AbortError");
     const status = await notionImportApi.getStatus(ctx, batchId);
-    onProgress(status);
+    if (!o.signal.aborted) o.onProgress(status);
     if (status.status === "completed" || status.status === "failed" || status.status === "undone") return status;
     await new Promise((r) => setTimeout(r, 750));
   }
   throw new Error("Import is still running in the background. Check back shortly.");
 }
 
-function showUndoFeedback(o: { ctx: TemplatesContext; batchId: ImportBatchStatusResponse["batchId"]; title: string; final: ImportBatchStatusResponse }): void {
-  const { ctx, batchId, title, final } = o;
-  const undo = () => {
-    void notionImportApi.undo(ctx, batchId).then(async () => {
+function showUndoFeedback(o: {
+  ctx: TemplatesContext;
+  batchId: ImportBatchStatusResponse["batchId"];
+  title: string;
+  final: ImportBatchStatusResponse;
+  onReloadSidebar?: (() => void) | undefined;
+}): void {
+  const { ctx, batchId, title, final, onReloadSidebar } = o;
+  const runUndo = async () => {
+    try {
+      await notionImportApi.undo(ctx, batchId);
       toastStore.show({ message: "Import undone" });
-      await templatesStore.load(ctx);
-    });
+      if (final.rootPageId !== null) onReloadSidebar?.();
+      else await templatesStore.load(ctx);
+    } catch {
+      toastStore.show({ message: "Could not undo import." });
+    }
   };
   if (final.rootPageId !== null) {
-    offerUndo({ pageId: final.rootPageId, message: `Imported “${title}”`, run: async () => { await notionImportApi.undo(ctx, batchId); toastStore.show({ message: "Import undone" }); await templatesStore.load(ctx); } });
+    offerUndo({ pageId: final.rootPageId, message: `Imported “${title}”`, run: runUndo });
     return;
   }
-  toastStore.show({ message: `Saved template “${title}”`, action: { label: "Undo", onAction: undo } });
+  toastStore.show({ message: `Saved template “${title}”`, action: { label: "Undo", onAction: () => void runUndo() } });
 }
 
 function SourceInputs(props: {
@@ -69,7 +82,7 @@ function SourceInputs(props: {
       <label className="notion-import__step" htmlFor="notion-api-url">Notion page URL</label>
       <input id="notion-api-url" className="notion-import__input" type="url" placeholder="https://www.notion.so/…" value={props.url} onChange={(e) => props.onUrl(e.target.value)} />
       <label className="notion-import__step" htmlFor="notion-api-token">One-time integration token</label>
-      <p>Never saved to the database or logged.</p>
+      <p>Used once during import and never stored or logged.</p>
       <input id="notion-api-token" className="notion-import__input" type="password" placeholder="secret_…" value={props.token} onChange={(e) => props.onToken(e.target.value)} />
       <button type="button" className="settings-btn" disabled={props.busy || !props.url.trim() || !props.token.trim()} onClick={props.onApiPreview}>
         {props.busy && !props.hasPreview ? "Loading preview…" : "Preview page"}
@@ -101,7 +114,8 @@ function buildStartBody(o: {
   };
 }
 
-export function DirectNotionImport({ ctx, modeKind, teams, teamId, onPickTeam }: DirectNotionImportProps): ReactElement {
+export function DirectNotionImport(props: DirectNotionImportProps): ReactElement {
+  const { ctx, modeKind, teams, teamId, onPickTeam, onImportedPage, onReloadSidebar } = props;
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
   const [preview, setPreview] = useState<ImportPreviewResponse | null>(null);
@@ -109,35 +123,50 @@ export function DirectNotionImport({ ctx, modeKind, teams, teamId, onPickTeam }:
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<ImportBatchStatusResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   async function runBusy(fn: () => Promise<void>, fallback: string): Promise<void> {
     setBusy(true);
     setError(null);
-    try { await fn(); } catch (err) { setError(err instanceof Error ? err.message : fallback); } finally { setBusy(false); }
+    try { await fn(); } catch (err) {
+      if (!(err instanceof DOMException && err.name === "AbortError")) setError(err instanceof Error ? err.message : fallback);
+    } finally { setBusy(false); }
   }
 
   const handleZipFile = (file: File | undefined) => {
     if (!file) return;
     setPreview(null);
+    setProgress(null);
     void runBusy(async () => setPreview(await notionImportApi.previewZip(ctx, file)), "Could not read ZIP file.");
   };
 
   const handleApiPreview = () => {
     setPreview(null);
+    setProgress(null);
     void runBusy(async () => setPreview(await notionImportApi.previewApi(ctx, { url: url.trim(), token: token.trim() })), "Could not preview Notion page.");
   };
 
   const handleStart = () => {
     if (!preview) return;
+    setProgress(null);
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     void runBusy(async () => {
       const started = await notionImportApi.start(ctx, buildStartBody({ modeKind, importMode, teamId, preview, url, token }));
-      const final = await pollUntilDone(ctx, started.batchId, setProgress);
+      setToken("");
+      const final = await pollUntilDone(ctx, started.batchId, { signal: controller.signal, onProgress: setProgress });
       if (final.status === "failed") throw new Error(final.error ?? "Import failed.");
-      showUndoFeedback({ ctx, batchId: started.batchId, title: preview.title, final });
+      showUndoFeedback({ ctx, batchId: started.batchId, title: preview.title, final, onReloadSidebar });
       if (importMode === "template") {
         await templatesStore.load(ctx);
         if (final.templateId) templatesStore.show({ kind: "template", id: final.templateId });
-      } else templatesStore.close();
+      } else {
+        templatesStore.close();
+        if (final.rootPageId) onImportedPage?.(final.rootPageId);
+      }
     }, "Import failed.");
   };
 

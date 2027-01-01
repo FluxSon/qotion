@@ -106,6 +106,13 @@ function assertDeviceAndUploadMethods(route: RouteOptions, auth: RouteAuth | und
   if (auth === "signedUpload" && !methods.every((m) => m === "PUT")) guardFail(route, "a signedUpload route must be PUT");
 }
 
+// A non-JSON type is for byte uploads, the public OAuth token endpoint (RFC 6749 form body), and Notion ZIP preview; nothing else.
+function isNonJsonAllowed(auth: RouteAuth | undefined, opId: string | undefined): boolean {
+  if (auth === "signedUpload") return true;
+  if (auth === "public" && opId === "oauthToken") return true;
+  return auth === "session" && opId === "previewNotionZipImport";
+}
+
 /** Boot guard keyed on the documented auth: a route that breaks these rules never starts. */
 function assertRouteAuthRules(route: RouteOptions): void {
   const opId = operationIdFromSchema(route.schema);
@@ -113,9 +120,7 @@ function assertRouteAuthRules(route: RouteOptions): void {
   if (auth !== undefined && !isRouteAuth(auth)) guardFail(route, `unknown auth "${String(auth)}"`);
   assertDeviceAndUploadMethods(route, auth, opId);
   const types = route.config?.allowContentTypes ?? [];
-  // A non-JSON type is for byte uploads and for the public OAuth token endpoint (RFC 6749 form body); nothing else.
-  const mayTakeNonJson = auth === "signedUpload" || (auth === "public" && opId === "oauthToken");
-  if (!mayTakeNonJson && types.some((type) => !isJsonType(type))) {
+  if (!isNonJsonAllowed(auth, opId) && types.some((type) => !isJsonType(type))) {
     guardFail(route, "a non-JSON allowContentTypes entry is only allowed on a signedUpload route or the public oauthToken route");
   }
 }
